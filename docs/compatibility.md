@@ -1,0 +1,13 @@
+# Compatibility matrix
+
+The initial release targets the FIG operations and headless design tools consumed by Peek. It is not a claim of complete feature parity with every OpenPencil desktop, CLI, JavaScript evaluation or plugin API.
+
+| Area | Scope |
+| --- | --- |
+| File codec | FIG archive, Kiwi records, source preservation, image assets and editable write-back. |
+| Document model | Pages, layers, stable IDs, parent/child structure, components, instances, variables and styles. |
+| Editing tools | Selection, query, text, paint, layout, JSX, layer mutation, component operations and image assets. |
+| Preview/export | Prepared bundles, progressive page objects, PNG/JPEG/WebP rendering, layout and FigJam geometry. |
+| Remote canvas | Bounded `Canvas/Edit` gRPC stream, chunked assets, tools, preview, finish, cancellation and mTLS. |
+
+The parity suite includes Gold Preview, Material 3, slots, variable overrides, path text, FigJam and large-document fixtures. Unsupported operations must return explicit errors and preserve the original source. The full upstream desktop RPC, undo/history UX, PDF/SVG/HTML exports, JavaScript `eval` semantics and plugin API are outside the initial SDK contract until separately implemented and tested.
