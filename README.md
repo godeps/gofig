@@ -1,0 +1,146 @@
+# gofig
+
+**gofig** is an independent Go design engine for Figma `.fig` documents. It provides a reusable Go SDK, FIG codec, headless canvas, editing tools, preview preparation, rendering and a mutual-TLS remote canvas service.
+
+- Go module: `github.com/godeps/gofig`
+- CLI: `gofig`
+- Converter: `gofig-converter`
+- Native canvas service: `gofig-canvas`
+- Runtime: Go 1.27.4 or newer
+
+The project is an independent Go implementation derived in part from OpenPencil. It is not the official OpenPencil project. See [LICENSE](LICENSE), [NOTICE-KIWI.txt](NOTICE-KIWI.txt) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Capabilities
+
+| Package | Responsibility |
+| --- | --- |
+| `fig` (module root) | Open, create, inspect and edit local FIG documents; write a new editable FIG. |
+| `codec` / `codec/kiwi` | FIG archives, Kiwi schema decoding, layers, components, variables, assets and serialization. |
+| `prepare` / `bundle` | Build and validate content-addressed prepared-design bundles, including compact and large-document variants. |
+| `preview` / `render` | Build preview scenes, calculate layout and optionally rasterize with native Skia/Yoga. |
+| `canvas` | Headless canvas sessions, editing tools, image export and mutual-TLS gRPC server. |
+| `canvas/v1` / `canvas/wire` | Versioned remote client and wire protocol. |
+
+The core SDK, FIG read/write, preparation and remote client work with `CGO_ENABLED=0`. Native raster rendering and layout are optional and use pinned Skia and Yoga libraries.
+
+## Install
+
+```sh
+go get github.com/godeps/gofig@v0.1.0
+```
+
+## SDK example
+
+```go
+package main
+
+import (
+    "context"
+    "os"
+
+    fig "github.com/godeps/gofig"
+)
+
+func main() {
+    ctx := context.Background()
+    source, err := os.Open("input.fig")
+    if err != nil { panic(err) }
+    defer source.Close()
+    info, err := source.Stat()
+    if err != nil { panic(err) }
+
+    doc, err := fig.Open(ctx, source, info.Size())
+    if err != nil { panic(err) }
+    id, err := fig.ParseID("1:36")
+    if err != nil { panic(err) }
+    if err := doc.SetText(ctx, id, "Updated title"); err != nil { panic(err) }
+
+    output, err := os.Create("output.fig")
+    if err != nil { panic(err) }
+    defer output.Close()
+    if err := doc.Write(ctx, output); err != nil { panic(err) }
+}
+```
+
+A document must retain a stable, readable source for its lifetime. Operations on one document are serialized. Write to a new destination and publish it only after `Document.Write` succeeds.
+
+## CLI
+
+```sh
+# Inspect pages and top-level layer counts.
+go run ./cmd/gofig inspect --input input.fig
+
+# Edit into a new file; never overwrite the source in place.
+go run ./cmd/gofig set-text --input input.fig --id 1:36 --text 'New title' --output revised.fig
+
+go run ./cmd/gofig rename --input input.fig --id 1:36 --name 'Hero title' --output renamed.fig
+
+go run ./cmd/gofig resize --input input.fig --id 1:36 --width 640 --height 120 --output resized.fig
+
+# Create a poster with an editable text layer and an image layer.
+go run ./cmd/gofig compose --image photo.png --title 'Hello' --output poster.fig
+```
+
+## Converter and prepared bundles
+
+```sh
+CGO_ENABLED=0 go build -o bin/gofig-converter ./cmd/gofig-converter
+bin/gofig-converter --input /absolute/path/source.fig --output /absolute/path/empty-output-dir
+```
+
+Use `--compact` for a compact first-page review bundle or `--large` for the separate large-document bundle protocol. The default output is the standard prepared bundle. The prepared-bundle schema identifiers and the `peek.canvas.v1` gRPC wire package are intentionally retained for compatibility with existing Peek deployments and stored artifacts; these are protocol names, not Go module dependencies.
+
+## Native renderer and canvas service
+
+The native backend is opt-in. It links the pinned Skia m145 and OpenPencil Yoga revision from `scripts/build-native.py`; the script verifies downloaded archives by SHA-256. With `--test-font`, it runs the native-tagged test suite across all packages. Linux amd64 and arm64 are supported by the current build script.
+
+```sh
+python3 scripts/build-native.py --test-font /absolute/path/InterVariable.ttf
+python3 scripts/build-native.py --output bin/gofig-canvas
+```
+
+The server requires a font manifest and mutual-TLS credentials:
+
+```sh
+export GOFIG_CANVAS_TLS_CA=/etc/gofig/ca.pem
+export GOFIG_CANVAS_TLS_CERT=/etc/gofig/server.pem
+export GOFIG_CANVAS_TLS_KEY=/etc/gofig/server-key.pem
+bin/gofig-canvas --addr 127.0.0.1:7443 --native-fonts /etc/gofig/fonts.json --temp-dir /var/tmp/gofig --max-concurrent 2
+```
+
+`canvas.NewNativeServer` and `canvas/v1` can also be embedded directly in another Go service. Each stream represents one isolated canvas session. The server enforces bounded deadlines, message sizes, concurrency, asset hashes and temporary-directory cleanup.
+
+## Build modes
+
+| Mode | Build | Includes |
+| --- | --- | --- |
+| Pure Go | `CGO_ENABLED=0 go build ./...` | FIG read/write, codec, scene preparation, bundle validation, CLI, converter and remote gRPC client. |
+| Native | `CGO_ENABLED=1 go build -tags gofig_native ./...` with the pinned native flags | Skia rasterization, Yoga layout and the `gofig-canvas` service. |
+
+Fonts are supplied by the host. gofig does not download fonts or silently install system fonts.
+
+## Development and tests
+
+```sh
+gofmt -w .
+go test ./...
+go test -race ./...
+CGO_ENABLED=0 go build ./...
+```
+
+Native pixel and canvas tests:
+
+```sh
+python3 scripts/build-native.py --test-font /absolute/path/InterVariable.ttf --race
+```
+
+Small test fixtures and licensed fonts are under `testdata/`. The two large parity inputs are supplied locally, not tracked by Git. See [test data](testdata/README.md) for the full-suite setup. No Git LFS is required.
+
+## Compatibility and versioning
+
+- Go module semver versions describe the public SDK/API.
+- `parserVersion` describes prepared-scene semantics and changes only when prepared output semantics change.
+- Existing prepared bundle schema IDs and the `peek.canvas.v1` service name are stable wire contracts. Do not rename them as part of a Go module release.
+- Unknown FIG records and unsupported mutations must be preserved or rejected explicitly; never silently discard source data.
+
+See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md) and [release process](docs/release.md).

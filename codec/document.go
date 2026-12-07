@@ -1,0 +1,406 @@
+package codec
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/godeps/gofig/codec/kiwi"
+)
+
+// ID 是 FIG 文件内的图层标识。
+type ID struct {
+	Session uint32
+	Local   uint32
+}
+
+// ParseID 解析文件中的 sessionID:localID。
+func ParseID(value string) (ID, error) {
+	session, local, found := strings.Cut(value, ":")
+	if !found {
+		return ID{}, fmt.Errorf("无效的 FIG 图层 ID %q", value)
+	}
+	s, err := strconv.ParseUint(session, 10, 32)
+	if err != nil {
+		return ID{}, fmt.Errorf("无效的 FIG 图层 ID %q", value)
+	}
+	l, err := strconv.ParseUint(local, 10, 32)
+	if err != nil {
+		return ID{}, fmt.Errorf("无效的 FIG 图层 ID %q", value)
+	}
+	return ID{Session: uint32(s), Local: uint32(l)}, nil
+}
+
+func (id ID) String() string {
+	return strconv.FormatUint(uint64(id.Session), 10) + ":" + strconv.FormatUint(uint64(id.Local), 10)
+}
+
+// Node 是一条原生 FIG 图层记录的概要。
+type Node struct {
+	ID                       ID
+	Kind                     string
+	HasVectorData            bool
+	PointCount               uint32
+	StarInnerRadius          float32
+	BooleanOperation         string
+	Name                     string
+	Parent                   ID
+	HasParent                bool
+	Position                 string
+	Internal                 bool
+	Visible                  bool
+	Locked                   bool
+	ClipsContent             bool
+	IsMask                   bool
+	ComponentSet             bool
+	MaskType                 string
+	ResizeToFit              bool
+	IsSlotContent            bool
+	Background               *Color
+	Width                    float32
+	Height                   float32
+	HasSize                  bool
+	SizeLimits               SizeLimits
+	boundSizeLimits          uint8
+	TargetAspectRatio        *AspectRatioTarget
+	invalidSizing            string
+	BlendMode                string
+	Opacity                  float32
+	Radius                   float32
+	HasRadius                bool
+	CornerRadii              [4]float32
+	CornerRadiiSet           [4]bool
+	IndependentCorners       bool
+	CornerSmoothing          float32
+	Arc                      *EllipseArc
+	IndependentStrokeWeights bool
+	StrokeWeight             float32
+	StrokeAlign              string
+	StrokeJoin               string
+	Stack                    StackLayout
+	LayoutGrow               float32
+	layoutGrowSpecified      bool
+	LayoutAlign              string
+	LayoutAbsolute           bool
+	HorizontalConstraint     string
+	VerticalConstraint       string
+	Transform                [6]float32
+	Text                     string
+	FontFamily               string
+	FontPostScript           string
+	FontStyle                string
+	FontSize                 float32
+	DetachedOpticalSize      bool
+	HasFontAxes              bool
+	FontAxes                 []FontAxis
+	FontFeatures             []FontFeature
+	TextFormat               TextFormat
+	LineHeight               TextLength
+	LetterSpacing            TextLength
+	ParagraphSpacing         float32
+	ParagraphIndent          float32
+	ListSpacing              float32
+	HangingList              bool
+	MainSymbol               ID
+	HasSymbol                bool
+	OverrideKey              *ID
+	Children                 []ID
+	recordIndex              int
+	hasVariableBindings      bool
+	hasVariableModes         bool
+	variableStrokeSides      *[4]*float32
+}
+
+// Document 索引一个独立 FIG 画布。每条源记录保留原始编码，供后续原位修改。
+type Document struct {
+	archive           *Archive
+	canvas            *Canvas
+	message           *kiwi.Definition
+	node              *kiwi.Definition
+	records           [][]byte
+	blobs             [][]byte
+	sourceBlobCount   int
+	nodes             map[ID]*Node
+	sharedNodes       map[ID]*Node // 事务起点的只读索引，首次写入时复制记录概要。
+	order             []ID
+	root              ID
+	pages             []ID
+	edited            bool
+	nextLocal         uint32
+	assets            map[string][]byte
+	dirtyBooleans     map[ID]bool
+	connectorIDs      []ID
+	routingConnectors bool
+	hasSlotStorage    bool
+
+	generatedAppearance map[ID]map[uint32]map[string]any // 会话属性不写入 FIG 源记录。
+}
+
+// OpenDocument 加载文档目录、图层索引及常见属性。
+func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
+	canvas, err := archive.ReadCanvas(ctx)
+	if err != nil {
+		return nil, err
+	}
+	schema, err := kiwi.DecodeSchema(ctx, canvas.Schema)
+	if err != nil {
+		return nil, err
+	}
+	message, err := schema.Message("Message")
+	if err != nil {
+		return nil, err
+	}
+	doc := &Document{archive: archive, canvas: canvas, message: message, nodes: make(map[ID]*Node)}
+	err = message.ScanRecordArray(ctx, canvas.Data, "nodeChanges", func(def *kiwi.Definition, raw []byte, fields []kiwi.EncodedField) error {
+		doc.node = def
+		index := len(doc.records)
+		doc.records = append(doc.records, raw)
+		node, removed, err := readNode(ctx, fields)
+		if err != nil || node == nil {
+			return err
+		}
+		if node.ID.Session == 1 {
+			doc.nextLocal = max(doc.nextLocal, node.ID.Local)
+		}
+		if removed {
+			return nil
+		}
+		if doc.nodes[node.ID] != nil {
+			return fmt.Errorf("FIG 图层 ID 重复: %s", node.ID)
+		}
+		node.recordIndex = index
+		doc.nodes[node.ID] = node
+		doc.order = append(doc.order, node.ID)
+		if node.Kind == "CONNECTOR" {
+			doc.connectorIDs = append(doc.connectorIDs, node.ID)
+		}
+		return nil
+	}, func(field *kiwi.Field, raw []byte) error {
+		if field.Name != "blobs" {
+			return nil
+		}
+		if doc.blobs != nil {
+			return errors.New("FIG 文档的 Blob 数组重复")
+		}
+		doc.blobs = make([][]byte, 0)
+		return field.VisitRecords(ctx, raw, func(def *kiwi.Definition, encoded []byte) error {
+			if len(doc.blobs) >= 1_000_000 {
+				return kiwi.ErrLimit
+			}
+			var payload []byte
+			if err := def.Visit(ctx, encoded, func(field *kiwi.Field, data []byte) error {
+				if field.Name != "bytes" {
+					return nil
+				}
+				var err error
+				payload, err = readScalar[[]byte](ctx, field, data)
+				return err
+			}); err != nil {
+				return err
+			}
+			doc.blobs = append(doc.blobs, payload)
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	doc.sourceBlobCount = len(doc.blobs)
+	if err := doc.linkHierarchy(ctx); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+// Root 返回文档根的标识。
+func (d *Document) Root() ID {
+	return d.root
+}
+
+// Pages 返回保存顺序中的页面，包含内部页面。
+func (d *Document) Pages() []ID {
+	return slices.Clone(d.pages)
+}
+
+// NodeCount 返回活动源记录数。
+func (d *Document) NodeCount() int {
+	return len(d.order)
+}
+
+// Nodes 返回文件保存顺序中的活动记录标识。
+func (d *Document) Nodes() []ID {
+	return slices.Clone(d.order)
+}
+
+// Blob 返回只读的 FIG 二进制载荷。索引超出范围时返回 false。
+func (d *Document) Blob(index uint32) ([]byte, bool) {
+	if uint64(index) >= uint64(len(d.blobs)) {
+		return nil, false
+	}
+	return d.blobs[index], true
+}
+
+// CanvasFormat 返回原画布类型、版本和供保真写回使用的压缩 schema。
+func (d *Document) CanvasFormat() (Kind, uint32, []byte) {
+	return d.canvas.Kind, d.canvas.Version, slices.Clone(d.canvas.schemaDeflated)
+}
+
+// VisitFields 读取一条源记录的字段，回调中的字节切片为只读。
+func (d *Document) VisitFields(ctx context.Context, id ID, visit func(*kiwi.Field, []byte) error) error {
+	node := d.nodes[id]
+	if node == nil {
+		return fmt.Errorf("FIG 图层不存在: %s", id)
+	}
+	return d.node.Visit(ctx, d.records[node.recordIndex], visit)
+}
+
+// Node 返回指定记录的概要副本。
+func (d *Document) Node(id ID) (Node, bool) {
+	node := d.nodes[id]
+	if node == nil {
+		return Node{}, false
+	}
+	view := *node
+	view.Children = slices.Clone(node.Children)
+	view.FontFeatures = slices.Clone(node.FontFeatures)
+	view.FontAxes = slices.Clone(node.FontAxes)
+	view.SizeLimits = node.SizeLimits.clone()
+	if node.TargetAspectRatio != nil {
+		target := *node.TargetAspectRatio
+		view.TargetAspectRatio = &target
+	}
+	if node.Background != nil {
+		color := *node.Background
+		view.Background = &color
+	}
+	if node.Arc != nil {
+		arc := *node.Arc
+		view.Arc = &arc
+	}
+	if node.OverrideKey != nil {
+		key := *node.OverrideKey
+		view.OverrideKey = &key
+	}
+	return view, true
+}
+
+// Within 判断目标是否在图层本身或其已有子树中。
+func (d *Document) Within(root, target ID) bool {
+	for node := d.nodes[target]; node != nil; node = d.nodes[node.Parent] {
+		if node.ID == root {
+			return true
+		}
+		if !node.HasParent {
+			return false
+		}
+	}
+	return false
+}
+
+// SceneSourceChildren 返回场景可遍历的源子层。实例从组件和插槽声明展开，
+// 普通实体子记录保留在原稿中，显式插槽内容框仍交由插槽校验处理。
+func (d *Document) SceneSourceChildren(node Node) []ID {
+	if node.Kind != "INSTANCE" || !node.HasSymbol {
+		return node.Children
+	}
+	var slots []ID
+	for _, id := range node.Children {
+		if child := d.nodes[id]; child != nil && child.IsSlotContent {
+			slots = append(slots, id)
+		}
+	}
+	return slots
+}
+
+// IsUnprojectedInstanceDescendant 判断记录是否落在实例下未进入场景的实体子树中。
+func (d *Document) IsUnprojectedInstanceDescendant(id ID) bool {
+	for child := d.nodes[id]; child != nil && child.HasParent; {
+		parent := d.nodes[child.Parent]
+		if parent != nil && parent.Kind == "INSTANCE" && parent.HasSymbol && !child.IsSlotContent {
+			return true
+		}
+		child = parent
+	}
+	return false
+}
+
+func (d *Document) linkHierarchy(ctx context.Context) error {
+	hasRoot := false
+	for _, id := range d.order {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		node := d.nodes[id]
+		d.hasSlotStorage = d.hasSlotStorage || node.IsSlotContent
+		if node.Kind == "DOCUMENT" {
+			if hasRoot || node.HasParent {
+				return errors.New("FIG 根图层不唯一或存在父级")
+			}
+			d.root, hasRoot = id, true
+		}
+		if parent := d.nodes[node.Parent]; node.HasParent && parent != nil && !(parent.Kind == "CANVAS" && node.IsSlotContent) {
+			parent.Children = append(parent.Children, id)
+		}
+	}
+	if !hasRoot {
+		return errors.New("FIG 画布缺少文档根")
+	}
+	for _, node := range d.nodes {
+		slices.SortStableFunc(node.Children, func(left, right ID) int {
+			return strings.Compare(d.nodes[left].Position, d.nodes[right].Position)
+		})
+	}
+	for _, id := range d.nodes[d.root].Children {
+		if d.nodes[id].Kind == "CANVAS" {
+			d.pages = append(d.pages, id)
+		}
+	}
+	if len(d.pages) == 0 {
+		return errors.New("FIG 画布缺少页面")
+	}
+	return d.validateParents(ctx)
+}
+
+func (d *Document) validateParents(ctx context.Context) error {
+	type ancestry struct {
+		depth int
+		done  bool
+	}
+	checked := make(map[ID]ancestry, len(d.nodes))
+	var path []ID
+	for _, id := range d.order {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		path = path[:0]
+		depth := 0
+		for current := d.nodes[id]; current != nil; current = d.nodes[current.Parent] {
+			if known, visited := checked[current.ID]; visited {
+				if !known.done {
+					return fmt.Errorf("FIG 父级关系出现循环: %s", current.ID)
+				}
+				depth = known.depth
+				break
+			}
+			checked[current.ID] = ancestry{}
+			path = append(path, current.ID)
+			if len(path) > 256 {
+				return errors.New("FIG 图层嵌套超过 256 层")
+			}
+			if !current.HasParent {
+				break
+			}
+		}
+		for _, id := range slices.Backward(path) {
+			depth++
+			if depth > 256 {
+				return errors.New("FIG 图层嵌套超过 256 层")
+			}
+			checked[id] = ancestry{depth: depth, done: true}
+		}
+	}
+	return nil
+}
