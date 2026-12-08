@@ -26,6 +26,17 @@ var alibabaFontPresets = []FontPreset{
 	{ID: "dingtalk-jinbu", Name: "钉钉进步体", Aliases: []string{"DingTalk JinBuTi", "DingTalk Sans", "DingTalk Jinbu"}, Usage: "display", Licensing: "vendor-free-commercial", OfficialURL: "https://www.alibabafonts.com/"},
 }
 
+// DefaultFamily prefers the official PuHuiTi 3.0 family only when it has
+// actually been installed by the operator. Otherwise it retains the previous
+// Noto Sans SC default. Saved FIG documents are never rewritten.
+func DefaultFamily() string {
+	catalog, err := NewDefault()
+	if err == nil && catalog.HasInstalledFamily("Alibaba PuHuiTi 3.0") {
+		return "Alibaba PuHuiTi 3.0"
+	}
+	return "Noto Sans SC"
+}
+
 // AlibabaFontPresets returns independent metadata about supported families.
 // Their font binaries are not bundled or downloaded.
 func AlibabaFontPresets() []FontPreset {

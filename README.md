@@ -166,3 +166,39 @@ gofig fonts for diagnostics and GOFIG_FONT_DIR for a private local font
 directory. No Alibaba font assets are included or downloaded. Their free
 commercial licenses are vendor-specific and not necessarily open-source
 redistribution licenses. See render/fontfallback/README.md for details.
+
+### Default Alibaba PuHuiTi 3.0 (operator-provisioned, v0.1.3)
+
+When the **original Alibaba PuHuiTi 3.0** is installed, new FIGs created by
+gofig compose default to the family's Regular/SemiBold/Bold faces; existing
+FIG font declarations remain unchanged. The native canvas prefers the same
+family when it is included in the separate verified font manifest, otherwise
+falls back to its existing first configured font.
+
+For a one-time install **directly from Alibaba's official font CDN onto your
+own machine**, run the commands gofig fonts --install-alibaba and gofig fonts.
+The first command installs original, unchanged 55 Regular / 75 SemiBold /
+85 Bold TTF files under your private ~/.local/share/fonts/gofig/ directory.
+It verifies pinned byte lengths, SHA-256 and the font's internal family.
+For operator-managed directory use the --dir absolute path option and set
+GOFIG_FONT_DIR to that directory for GoFIG and applications. An absent
+font does not trigger runtime network downloads: the fallback stays
+Noto Sans SC. Any unexpected official download fails closed.
+
+**License boundary:** Alibaba PuHuiTi 3.0 is available for free commercial
+use under the publisher's own legal statement, not under OFL, MIT or Apache.
+The GoFIG source repo, Go module, binary releases and Docker images do not
+contain the third-party font files. Run the installer only on machines
+authorized for local font use; distributing fonts to third parties requires
+permission from the rightsholder. The installer does not modify, subset,
+repackage, mirror or sublicense fonts. See the official Alibaba Fonts
+website https://www.alibabafonts.com/#/font and its legal statement
+https://www.yuque.com/yiguang-wkqc2/puhuiti/nus9wiinq4aeiegy.
+
+For native Skia deployment, keep the verified Inter and Noto Sans SC fallback
+font files **alongside** the Alibaba family in the SHA-256-verified manifest.
+The native editor still needs its Inter and Noto fallback chain for some
+mixed-script text paths. With Alibaba as the preferred face and both fallbacks
+available, the native FIG open → edit → PNG preview → finalize smoke passed
+for English and mixed Chinese/Latin/numeral text. Do not use an Alibaba-only
+manifest as a replacement for the existing native font configuration.
