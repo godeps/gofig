@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/godeps/gofig"
+	"github.com/godeps/gofig/render/fontfallback"
 )
 
 const usage = "用法: gofig inspect|compose|rename|set-text|resize|fonts [参数]"
@@ -173,7 +174,7 @@ func compose(ctx context.Context, args []string, stderr io.Writer) error {
 	flags := commandFlags("compose", stderr)
 	image := flags.String("image", "", "背景图片")
 	title := flags.String("title", "", "独立文字层")
-	font := flags.String("font", "Noto Sans SC", "文字字体")
+	font := flags.String("font", defaultComposeFont(), "文字字体")
 	width := flags.Int("width", 1080, "画布宽度")
 	height := flags.Int("height", 1080, "画布高度")
 	output := flags.String("output", "", "新 FIG")
@@ -239,4 +240,15 @@ func writeDocument(ctx context.Context, doc *fig.Document, destination string) e
 		return err
 	}
 	return os.Link(temp.Name(), destination)
+}
+
+// Default new designs to the installed Alibaba PuHuiTi 3.0 family, while
+// leaving existing FIG files untouched and preserving Noto as a safe fallback
+// for installations that have not provisioned the official font files.
+func defaultComposeFont() string {
+	catalog, err := fontfallback.NewDefault()
+	if err == nil && catalog.HasInstalledFamily("Alibaba PuHuiTi 3.0") {
+		return "Alibaba PuHuiTi 3.0"
+	}
+	return "Noto Sans SC"
 }
