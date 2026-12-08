@@ -144,3 +144,15 @@ Small test fixtures and licensed fonts are under `testdata/`. The two large pari
 - Unknown FIG records and unsupported mutations must be preserved or rejected explicitly; never silently discard source data.
 
 See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md) and [release process](docs/release.md).
+
+## Pure-Go font fallback (v0.1.1)
+
+`render/fontfallback` is a reusable, glyph-aware fallback catalog for applications
+that render the prepared FIG drawing frame without the native Skia backend. It
+handles mixed Chinese, English and numbers while preserving the source document,
+can discover common installed open-source font families, and reads TTF/OTF and
+TTC/OTC collections. It never downloads font files or silently drops unknown
+glyphs. For formats, limitations, font provisioning and the license boundary,
+see [Font fallback](render/fontfallback/README.md). Native Skia rendering still
+uses the separately verified font manifest; no system font is automatically
+injected into a production native canvas.
