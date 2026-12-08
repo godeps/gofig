@@ -44,7 +44,7 @@ func run(args []string) error {
 	if *drain <= 0 || *drain > 30*time.Minute {
 		return errors.New("drain-timeout must be positive and at most 30m")
 	}
-	paths, preferred, err := render.LoadFontManifest(*fonts, "Noto Sans SC")
+	paths, preferred, err := render.LoadFontManifest(*fonts, "Alibaba PuHuiTi 3.0")
 	if err != nil {
 		return err
 	}
