@@ -142,3 +142,19 @@ func TestResizeCLIWithOneAxisKeepsSourceRatio(t *testing.T) {
 		t.Fatalf("命令的单轴输入未保持原始锁: %+v", layer)
 	}
 }
+
+// Fonts reported as supported are not necessarily installed.
+func TestFontsRegistryCLI(t *testing.T) {
+	var output bytes.Buffer
+	if err := run(context.Background(), []string{"fonts"}, &output, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Alibaba Sans", "阿里巴巴普惠体", "阿里妈妈数黑体", "钉钉进步体", "vendor-free-commercial"} {
+		if !bytes.Contains(output.Bytes(), []byte(name)) {
+			t.Fatalf("font listing lacks %q: %s", name, output.String())
+		}
+	}
+	if err := run(context.Background(), []string{"fonts", "--unsupported"}, io.Discard, io.Discard); err == nil {
+		t.Fatal("unknown flag accepted")
+	}
+}

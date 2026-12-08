@@ -14,7 +14,7 @@ import (
 	"github.com/godeps/gofig"
 )
 
-const usage = "用法: gofig inspect|compose|rename|set-text|resize [参数]"
+const usage = "用法: gofig inspect|compose|rename|set-text|resize|fonts [参数]"
 
 func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -33,6 +33,8 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) erro
 	switch command {
 	case "compose":
 		return compose(ctx, arguments[1:], stderr)
+	case "fonts":
+		return fontsCommand(arguments[1:], stdout, stderr)
 	case "inspect", "rename", "set-text", "resize":
 		return edit(ctx, command, arguments[1:], stdout, stderr)
 	case "-h", "--help":
