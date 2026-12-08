@@ -301,38 +301,79 @@ func (c *Catalog) choose(cluster []rune, preferred string) int {
 // never drops an unsupported cluster. It does not implement full bidi, Indic
 // shaping, kerning across different faces or color bitmap emoji; use native
 // Skia for those documents. Pixel font size is bounded for preview workloads.
-func (c *Catalog) DrawLine(dst draw.Image, s string, dot fixed.Point26_6, size float64, ink color.Color, preferred string) error {
-	if c == nil || dst == nil || ink == nil || size < 4 || size > 512 || math.IsNaN(size) || math.IsInf(size, 0) || len(s) > 32768 || !utf8.ValidString(s) {
-		return errors.New("fontfallback: invalid draw arguments")
-	}
-	if strings.ContainsAny(s, "\n\r") {
-		return errors.New("fontfallback: DrawLine requires one line")
-	}
-	if s == "" {
-		return nil
-	}
-	type run struct {
-		index int
-		text  string
-	}
-	var runs []run
+// textRuns resolves grapheme clusters to installed font faces once, preserving
+// glyph coverage policy for both drawing and measurement.
+type textRun struct {
+	index int
+	text  string
+}
+
+func (c *Catalog) textRuns(s, preferred string) ([]textRun, error) {
+	var runs []textRun
 	for _, cluster := range clusters(s) {
 		index := c.choose(cluster, preferred)
 		if index < 0 {
-			return fmt.Errorf("%w: U+%04X %q", ErrMissingGlyph, cluster[0], string(cluster))
+			return nil, fmt.Errorf("%w: U+%04X %q", ErrMissingGlyph, cluster[0], string(cluster))
 		}
 		str := string(cluster)
 		if len(runs) > 0 && runs[len(runs)-1].index == index {
 			runs[len(runs)-1].text += str
 		} else {
-			runs = append(runs, run{index, str})
+			runs = append(runs, textRun{index, str})
 		}
+	}
+	return runs, nil
+}
+func validLine(s string, size float64) bool {
+	return size >= 4 && size <= 512 && !math.IsNaN(size) && !math.IsInf(size, 0) &&
+		len(s) <= 32768 && utf8.ValidString(s) && !strings.ContainsAny(s, "\n\r")
+}
+
+// MeasureLine measures advance using exactly the same per-grapheme font
+// fallback and font instances as DrawLine. No raster scan and no CGo required.
+// The result is in pixel units at the requested font size.
+func (c *Catalog) MeasureLine(s string, size float64, preferred string) (float64, error) {
+	if c == nil || !validLine(s, size) {
+		return 0, errors.New("fontfallback: invalid measure arguments")
+	}
+	if s == "" {
+		return 0, nil
+	}
+	runs, err := c.textRuns(s, preferred)
+	if err != nil {
+		return 0, err
+	}
+	var advance fixed.Int26_6
+	for _, r := range runs {
+		face, e := opentype.NewFace(c.faces[r.index].font, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
+		if e != nil {
+			return 0, e
+		}
+		drawer := font.Drawer{Face: face}
+		advance += drawer.MeasureString(r.text)
+		_ = face.Close()
+	}
+	return float64(advance) / 64, nil
+}
+
+// DrawLine paints one line, matching MeasureLine's glyph coverage, fallback
+// order and advances. Clipping and wrapping are owned by render/textlayout.
+func (c *Catalog) DrawLine(dst draw.Image, s string, dot fixed.Point26_6, size float64, ink color.Color, preferred string) error {
+	if c == nil || dst == nil || ink == nil || !validLine(s, size) {
+		return errors.New("fontfallback: invalid draw arguments")
+	}
+	if s == "" {
+		return nil
+	}
+	runs, err := c.textRuns(s, preferred)
+	if err != nil {
+		return err
 	}
 	cursor := dot
 	for _, r := range runs {
-		face, err := opentype.NewFace(c.faces[r.index].font, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
-		if err != nil {
-			return err
+		face, e := opentype.NewFace(c.faces[r.index].font, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingNone})
+		if e != nil {
+			return e
 		}
 		drawer := font.Drawer{Dst: dst, Src: &image.Uniform{C: ink}, Face: face, Dot: cursor}
 		drawer.DrawString(r.text)

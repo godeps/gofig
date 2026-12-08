@@ -18,6 +18,8 @@ The project is an independent Go implementation derived in part from OpenPencil.
 | `codec` / `codec/kiwi` | FIG archives, Kiwi schema decoding, layers, components, variables, assets and serialization. |
 | `prepare` / `bundle` | Build and validate content-addressed prepared-design bundles, including compact and large-document variants. |
 | `preview` / `render` | Build preview scenes, calculate layout and optionally rasterize with native Skia/Yoga. |
+| `render/fontfallback` | Discover locally installed fonts and measure/draw CJK, Latin and numeric text with the same glyph fallback. No font redistribution. |
+| `render/textlayout` | Pure-Go policy-based text auto-wrap, font fit, height limits, semantic phrase protection and structured Agent candidates. |
 | `canvas` | Headless canvas sessions, editing tools, image export and mutual-TLS gRPC server. |
 | `canvas/v1` / `canvas/wire` | Versioned remote client and wire protocol. |
 
@@ -202,3 +204,47 @@ mixed-script text paths. With Alibaba as the preferred face and both fallbacks
 available, the native FIG open → edit → PNG preview → finalize smoke passed
 for English and mixed Chinese/Latin/numeral text. Do not use an Alibaba-only
 manifest as a replacement for the existing native font configuration.
+
+
+## Agent-aware text layout
+
+GoFIG is the owner of text measurement, wrap/shrink constraints, font fallback and
+native FIG text mutation. Applications such as Hobby and Peek decide which policy
+to use; they should **not implement their own Unicode wrapping or font-width
+measurement**.
+
+The pure-Go `render/textlayout` package exports `Layout`, `Analyze`, and `Paint`.
+`fig.Document.PlanText` uses the native text node's actual font and geometry;
+`ApplyTextLayout` is an explicit option for persisting line breaks and
+computed font size to editable FIG text.
+
+Example (the font catalog is created once and reused):
+
+```go
+fonts, err := fontfallback.NewDefault()
+if err != nil { return err }
+options := textlayout.Constraints{
+    Text: "316 不锈钢 · 24H 保温 · 一键开盖",
+    FontFamily: fontfallback.DefaultFamily(),
+    Width: 516, Height: 108, FontSize: 40, MinFontSize: 32,
+    MaxLines: 2, BalanceLines: true,
+    Policy: textlayout.WrapThenShrink,
+}
+candidates := textlayout.Analyze(fonts, options)
+selected, err := textlayout.Layout(fonts, options)
+// selected.Lines, .FontSize, .LineWidths, .Diagnostics are inspectable.
+_ = candidates
+_ = selected
+_ = err
+```
+
+User and project choices belong in the host application; GoFIG remains deterministic.
+`Paint` always clips to the editable text box. `ApplyTextLayout` modifies the
+native text layer only when the application explicitly requests it; it does not
+flatten text to an image. A font requested but absent from the host is reported
+via diagnostics while real glyph coverage fallback continues. Complex bidi and
+language-specific shaping may require the optional native renderer; this pure-Go
+API does not claim to replace Skia for those scripts.
+
+Official Alibaba font files are never bundled or redistributed by GoFIG. Font
+installation is documented separately in `render/fontfallback/README.md`.
