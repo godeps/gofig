@@ -156,3 +156,13 @@ glyphs. For formats, limitations, font provisioning and the license boundary,
 see [Font fallback](render/fontfallback/README.md). Native Skia rendering still
 uses the separately verified font manifest; no system font is automatically
 injected into a production native canvas.
+
+### Alibaba and installed font compatibility
+
+The pure-Go font resolver now recognizes installed Alibaba PuHuiTi 3.0,
+Alibaba Sans, five Alimama display families and DingTalk JinBuTi in addition
+to Noto, Source Han, Inter, Roboto and other existing families. Use
+gofig fonts for diagnostics and GOFIG_FONT_DIR for a private local font
+directory. No Alibaba font assets are included or downloaded. Their free
+commercial licenses are vendor-specific and not necessarily open-source
+redistribution licenses. See render/fontfallback/README.md for details.

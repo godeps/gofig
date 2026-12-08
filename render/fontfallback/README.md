@@ -24,3 +24,32 @@ Formats: **TTF, OTF, TTC, OTC** (OpenType collection faces parsed individually).
 **Licenses:** GoFIG does **not** bundle or redistribute any of the named third-party fonts. Deployment owners must provision the needed font files and comply with each font's license if they distribute them. Many families are available under SIL OFL 1.1, but inspect each selected font/version. See [Noto](https://github.com/notofonts/noto-fonts), [Source Han Sans](https://github.com/adobe-fonts/source-han-sans), [LXGW WenKai](https://github.com/lxgw/LxgwWenKai) and [Inter](https://github.com/rsms/inter). Go Regular is inherited from Go's `golang.org/x/image` package.
 
 Tests cover mixed-script rendering, source glyph coverage, missing glyph errors, family priority, installed-font discovery, deterministic ordering, and resource bounds. Run: `go test ./render/fontfallback` (also with `CGO_ENABLED=0`).
+
+## Alibaba / Alimama / DingTalk presets
+
+GoFIG's default font discovery recognizes a locally installed Alibaba
+PuHuiTi 3.0 (Chinese/Latin UI), Alibaba Sans (Latin), Alimama ShuHeiTi,
+FangYuanTi, DongFangDaKai, DaoLiTi and LingDongTi (promotional headings),
+and DingTalk JinBuTi. English and Chinese family aliases are accepted;
+the stored FIG font family and text remain unchanged. If a face is missing,
+the preview selects another available glyph-covering font, not tofu boxes.
+Ordinary UI faces take priority over decorative faces for body text.
+
+**Installation is operator-controlled**: download original, unmodified fonts
+from https://www.alibabafonts.com/ via an official channel, review the license
+for each specific family and release, and install TTF/OTF/TTC/OTC on the host.
+GoFIG does not bundle, download or redistribute third-party fonts. A free
+commercial-use license is not necessarily a SIL OFL or other open-source font
+license. Do not mirror or republish font binaries without specific permission.
+
+By default system font locations are searched. Set GOFIG_FONT_DIR to an
+absolute, operator-managed directory, such as /opt/design-fonts, to discover
+extra licensed local files. The gofig fonts command returns the supported
+families plus the actual installed state; this is a local diagnostic, not
+a network installer.
+
+For professional native Skia rendering, fonts still require inclusion in
+the SHA-256-verified canvas-fonts.json manifest. This new family registry
+does not bypass native font verification, alter old FIGs, or claim support
+for untested variable axes. fontfallback.AlibabaFontPresets() provides a
+deep-copy list suitable for UI and agent font pickers.

@@ -18,12 +18,16 @@ func Discover(roots ...string) []string {
 		if home, e := os.UserHomeDir(); e == nil {
 			roots = append(roots, filepath.Join(home, ".local/share/fonts"), filepath.Join(home, "Library/Fonts"))
 		}
+		// An operator-provided local font directory is optional.
+		if dir := os.Getenv("GOFIG_FONT_DIR"); filepath.IsAbs(dir) {
+			roots = append([]string{dir}, roots...)
+		}
 	}
 	// Specific CJK family names precede broad Latin names to preserve fallback
 	// matching for Chinese + Latin posters across minimal Linux installations.
 	names := []string{
-		"droidsansfallback", "notosanssc", "notosanstc", "notosansjp", "notosanskr", "notosanscjk", "sourcehansans",
-		"notoserifcjk", "sourcehanserif", "lxgwwenkai", "sarasa", "wenquanyi",
+		"alibabapuhuiti", "alibabapuhuisans", "阿里巴巴普惠体", "阿里普惠体", "alibabasans", "阿里巴巴西文字体", "阿里巴巴普惠体西文", "notosanssc", "notosanstc", "notosansjp", "notosanskr", "notosanscjk", "sourcehansans",
+		"notoserifcjk", "sourcehanserif", "lxgwwenkai", "sarasa", "wenquanyi", "droidsansfallback", "alimamashuhei", "alimamafangyuan", "alimamadongfang", "alimamadaoli", "alimamalingdong", "阿里妈妈数黑体", "阿里妈妈方圆体", "阿里妈妈东方大楷", "阿里妈妈刀隶体", "阿里妈妈灵动体", "dingtalkjinbu", "dingtalksans", "钉钉进步体",
 		"notonaskharabic", "notosansdevanagari", "notosans", "notoserif", "inter", "roboto", "opensans",
 		"sourcesans3", "ibmplexsans", "dejavusans", "liberationsans", "lato", "montserrat", "poppins", "ubuntu",
 		"jetbrainsmono", "firasans", "cascadiacode",

@@ -187,6 +187,21 @@ func NewDefault(explicit ...string) (*Catalog, error) {
 	return c, nil
 }
 
+// HasInstalledFamily reports whether an installed non-embedded font family
+// matches an exact name or a supported alias. It does not claim that a font
+// covers every glyph in a requested script or that its license grants use.
+func (c *Catalog) HasInstalledFamily(family string) bool {
+	if c == nil || family == "" {
+		return false
+	}
+	for _, face := range c.faces {
+		if face.info.File != "embedded:go-regular" && familyMatches(face.info.Family, family) {
+			return true
+		}
+	}
+	return false
+}
+
 // Missing returns distinct printable Unicode runes not supported by any
 // available face. The requested family is prioritized only when installed.
 func (c *Catalog) Missing(s string) []rune {
@@ -232,7 +247,11 @@ func familyMatches(family, wanted string) bool {
 	if name == wanted {
 		return true
 	}
-	return strings.TrimSuffix(name, "variable") == wanted
+	if strings.TrimSuffix(name, "variable") == wanted {
+		return true
+	}
+	actualID, wantedID := alibabaFamilyID(family), alibabaFamilyID(wanted)
+	return actualID != "" && actualID == wantedID
 }
 
 func (c *Catalog) choose(cluster []rune, preferred string) int {
@@ -259,6 +278,16 @@ func (c *Catalog) choose(cluster []rune, preferred string) int {
 			}
 		}
 	}
+	for i := range c.faces {
+		if isDisplayOnlyAlibaba(c.faces[i].info.Family) {
+			continue
+		}
+		if covers(c.faces[i].font) {
+			return i
+		}
+	}
+	// A decorative face is a last resort when no ordinary face can draw the
+	// glyph at all; explicit document family selection still takes priority.
 	for i := range c.faces {
 		if covers(c.faces[i].font) {
 			return i
@@ -331,7 +360,7 @@ func clusters(s string) [][]rune {
 // OpenSourceFamilies lists families recognized by Discover. The project does
 // not bundle their fonts or assume a license for every installed file.
 func OpenSourceFamilies() []string {
-	return slices.Clone([]string{"Noto Sans CJK/SC/TC/JP/KR", "Source Han Sans", "Noto Serif CJK", "Source Han Serif",
+	return slices.Clone([]string{"Alibaba PuHuiTi 3.0", "Alibaba Sans", "Alimama ShuHeiTi", "Alimama FangYuanTi", "Alimama DongFangDaKai", "Alimama DaoLiTi", "Alimama LingDongTi", "DingTalk JinBuTi", "Noto Sans CJK/SC/TC/JP/KR", "Source Han Sans", "Noto Serif CJK", "Source Han Serif",
 		"LXGW WenKai", "Sarasa Gothic", "WenQuanYi", "Noto Sans", "Noto Serif", "Noto Naskh Arabic", "Noto Sans Devanagari",
 		"Inter", "Roboto", "Open Sans", "Source Sans 3", "IBM Plex Sans", "DejaVu Sans", "Liberation Sans", "Lato",
 		"Montserrat", "Poppins", "Ubuntu", "JetBrains Mono", "Fira Sans", "Cascadia Code", "Droid Sans Fallback", "Go Regular"})
