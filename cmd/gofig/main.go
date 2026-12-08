@@ -246,9 +246,5 @@ func writeDocument(ctx context.Context, doc *fig.Document, destination string) e
 // leaving existing FIG files untouched and preserving Noto as a safe fallback
 // for installations that have not provisioned the official font files.
 func defaultComposeFont() string {
-	catalog, err := fontfallback.NewDefault()
-	if err == nil && catalog.HasInstalledFamily("Alibaba PuHuiTi 3.0") {
-		return "Alibaba PuHuiTi 3.0"
-	}
-	return "Noto Sans SC"
+	return fontfallback.DefaultFamily()
 }
