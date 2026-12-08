@@ -157,3 +157,18 @@ func TestCatalogConcurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestOversizeFontRejectedBeforeReading(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "huge-noto.ttf")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(maxFontBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if _, err := Open(p); err == nil {
+		t.Fatal("oversize font accepted")
+	}
+}

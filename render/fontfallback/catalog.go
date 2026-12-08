@@ -25,8 +25,9 @@ import (
 )
 
 const (
-	maxFontBytes = 96 << 20
-	maxFonts     = 32
+	maxFontBytes    = 128 << 20
+	maxCatalogBytes = 256 << 20
+	maxFonts        = 32
 )
 
 // ErrMissingGlyph indicates that no loaded face covers the requested Unicode
@@ -50,6 +51,7 @@ type entry struct {
 // Faces are opened separately for each render; parsed font buffers stay live.
 type Catalog struct {
 	faces []entry
+	bytes int64
 }
 
 // Open reads explicitly provisioned TTF, OTF, TTC or OTC files, in priority
@@ -84,7 +86,7 @@ func (c *Catalog) loadFile(path string, limit int) error {
 	if err != nil {
 		return fmt.Errorf("fontfallback: %s: %w", path, err)
 	}
-	if !st.Mode().IsRegular() || st.Size() < 12 || st.Size() > maxFontBytes {
+	if !st.Mode().IsRegular() || st.Size() < 12 || st.Size() > maxFontBytes || c.bytes+st.Size() > maxCatalogBytes {
 		return fmt.Errorf("fontfallback: invalid font size or mode %q", path)
 	}
 	raw, err := os.ReadFile(path)
@@ -99,6 +101,7 @@ func (c *Catalog) loadFile(path string, limit int) error {
 	if n <= 0 || len(c.faces)+n > limit {
 		return fmt.Errorf("fontfallback: too many faces in %q", path)
 	}
+	c.bytes += st.Size()
 	for i := range n {
 		f, e := collection.Font(i)
 		if e != nil {
