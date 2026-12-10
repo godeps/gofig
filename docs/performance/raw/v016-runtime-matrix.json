@@ -1,0 +1,352 @@
+{
+  "schemaVersion": 1,
+  "method": "file-backed complete SDK Open, 3 interleaved samples/config, 4 CPUs, no global tuning changes; exploratory",
+  "cpuAffinity": [
+    76,
+    77,
+    78,
+    79
+  ],
+  "fixtures": {
+    "material3": {
+      "v015": {
+        "p50Ms": 526.530629,
+        "rssKiBMedian": 158720,
+        "samples": [
+          {
+            "ms": 512.682073,
+            "peakRssKiB": 158720,
+            "pages": 34
+          },
+          {
+            "ms": 540.364133,
+            "peakRssKiB": 159360,
+            "pages": 34
+          },
+          {
+            "ms": 526.530629,
+            "peakRssKiB": 158720,
+            "pages": 34
+          }
+        ]
+      },
+      "fixed": {
+        "p50Ms": 528.954075,
+        "rssKiBMedian": 160000,
+        "samples": [
+          {
+            "ms": 528.954075,
+            "peakRssKiB": 160640,
+            "pages": 34
+          },
+          {
+            "ms": 538.409308,
+            "peakRssKiB": 159360,
+            "pages": 34
+          },
+          {
+            "ms": 507.088016,
+            "peakRssKiB": 160000,
+            "pages": 34
+          }
+        ]
+      },
+      "v015-pgo": {
+        "p50Ms": 450.721892,
+        "rssKiBMedian": 159360,
+        "samples": [
+          {
+            "ms": 589.098928,
+            "peakRssKiB": 159360,
+            "pages": 34
+          },
+          {
+            "ms": 446.804479,
+            "peakRssKiB": 159360,
+            "pages": 34
+          },
+          {
+            "ms": 450.721892,
+            "peakRssKiB": 160640,
+            "pages": 34
+          }
+        ]
+      },
+      "fixed-pgo": {
+        "p50Ms": 429.975707,
+        "rssKiBMedian": 160000,
+        "samples": [
+          {
+            "ms": 415.297391,
+            "peakRssKiB": 160000,
+            "pages": 34
+          },
+          {
+            "ms": 472.335162,
+            "peakRssKiB": 159360,
+            "pages": 34
+          },
+          {
+            "ms": 429.975707,
+            "peakRssKiB": 160000,
+            "pages": 34
+          }
+        ]
+      },
+      "gc50": {
+        "p50Ms": 540.506705,
+        "rssKiBMedian": 157440,
+        "samples": [
+          {
+            "ms": 534.953539,
+            "peakRssKiB": 156160,
+            "pages": 34
+          },
+          {
+            "ms": 558.468867,
+            "peakRssKiB": 157440,
+            "pages": 34
+          },
+          {
+            "ms": 540.506705,
+            "peakRssKiB": 157440,
+            "pages": 34
+          }
+        ]
+      },
+      "gc75": {
+        "p50Ms": 515.267333,
+        "rssKiBMedian": 158080,
+        "samples": [
+          {
+            "ms": 465.45509,
+            "peakRssKiB": 158080,
+            "pages": 34
+          },
+          {
+            "ms": 517.041666,
+            "peakRssKiB": 157440,
+            "pages": 34
+          },
+          {
+            "ms": 515.267333,
+            "peakRssKiB": 158720,
+            "pages": 34
+          }
+        ]
+      },
+      "gc150": {
+        "p50Ms": 474.363943,
+        "rssKiBMedian": 158720,
+        "samples": [
+          {
+            "ms": 522.329622,
+            "peakRssKiB": 158720,
+            "pages": 34
+          },
+          {
+            "ms": 466.353179,
+            "peakRssKiB": 157440,
+            "pages": 34
+          },
+          {
+            "ms": 474.363943,
+            "peakRssKiB": 159360,
+            "pages": 34
+          }
+        ]
+      },
+      "procs2": {
+        "p50Ms": 687.18054,
+        "rssKiBMedian": 158080,
+        "samples": [
+          {
+            "ms": 687.18054,
+            "peakRssKiB": 158720,
+            "pages": 34
+          },
+          {
+            "ms": 651.720765,
+            "peakRssKiB": 158080,
+            "pages": 34
+          },
+          {
+            "ms": 701.356075,
+            "peakRssKiB": 155520,
+            "pages": 34
+          }
+        ]
+      }
+    },
+    "nuxtui": {
+      "v015": {
+        "p50Ms": 2550.922476,
+        "rssKiBMedian": 627200,
+        "samples": [
+          {
+            "ms": 2550.922476,
+            "peakRssKiB": 626560,
+            "pages": 121
+          },
+          {
+            "ms": 2589.526527,
+            "peakRssKiB": 627840,
+            "pages": 121
+          },
+          {
+            "ms": 2449.748425,
+            "peakRssKiB": 627200,
+            "pages": 121
+          }
+        ]
+      },
+      "fixed": {
+        "p50Ms": 2682.660232,
+        "rssKiBMedian": 628480,
+        "samples": [
+          {
+            "ms": 2383.780076,
+            "peakRssKiB": 628480,
+            "pages": 121
+          },
+          {
+            "ms": 2768.89753,
+            "peakRssKiB": 628480,
+            "pages": 121
+          },
+          {
+            "ms": 2682.660232,
+            "peakRssKiB": 628480,
+            "pages": 121
+          }
+        ]
+      },
+      "v015-pgo": {
+        "p50Ms": 2293.342765,
+        "rssKiBMedian": 626560,
+        "samples": [
+          {
+            "ms": 2101.541169,
+            "peakRssKiB": 626560,
+            "pages": 121
+          },
+          {
+            "ms": 2293.342765,
+            "peakRssKiB": 627200,
+            "pages": 121
+          },
+          {
+            "ms": 2340.129153,
+            "peakRssKiB": 626560,
+            "pages": 121
+          }
+        ]
+      },
+      "fixed-pgo": {
+        "p50Ms": 2276.238575,
+        "rssKiBMedian": 627840,
+        "samples": [
+          {
+            "ms": 2322.528207,
+            "peakRssKiB": 627840,
+            "pages": 121
+          },
+          {
+            "ms": 2276.238575,
+            "peakRssKiB": 627840,
+            "pages": 121
+          },
+          {
+            "ms": 2258.101073,
+            "peakRssKiB": 627840,
+            "pages": 121
+          }
+        ]
+      },
+      "gc50": {
+        "p50Ms": 2673.466635,
+        "rssKiBMedian": 622080,
+        "samples": [
+          {
+            "ms": 2997.019142,
+            "peakRssKiB": 622080,
+            "pages": 121
+          },
+          {
+            "ms": 2673.466635,
+            "peakRssKiB": 622080,
+            "pages": 121
+          },
+          {
+            "ms": 2645.806439,
+            "peakRssKiB": 625280,
+            "pages": 121
+          }
+        ]
+      },
+      "gc75": {
+        "p50Ms": 2792.972656,
+        "rssKiBMedian": 625920,
+        "samples": [
+          {
+            "ms": 4108.280621,
+            "peakRssKiB": 631040,
+            "pages": 121
+          },
+          {
+            "ms": 2792.972656,
+            "peakRssKiB": 625920,
+            "pages": 121
+          },
+          {
+            "ms": 2747.23418,
+            "peakRssKiB": 625280,
+            "pages": 121
+          }
+        ]
+      },
+      "gc150": {
+        "p50Ms": 2639.774381,
+        "rssKiBMedian": 636160,
+        "samples": [
+          {
+            "ms": 3077.656486,
+            "peakRssKiB": 635520,
+            "pages": 121
+          },
+          {
+            "ms": 2584.91661,
+            "peakRssKiB": 636800,
+            "pages": 121
+          },
+          {
+            "ms": 2639.774381,
+            "peakRssKiB": 636160,
+            "pages": 121
+          }
+        ]
+      },
+      "procs2": {
+        "p50Ms": 2948.646869,
+        "rssKiBMedian": 625280,
+        "samples": [
+          {
+            "ms": 3045.371992,
+            "peakRssKiB": 625280,
+            "pages": 121
+          },
+          {
+            "ms": 2824.770627,
+            "peakRssKiB": 625280,
+            "pages": 121
+          },
+          {
+            "ms": 2948.646869,
+            "peakRssKiB": 625920,
+            "pages": 121
+          }
+        ]
+      }
+    }
+  }
+}

@@ -39,79 +39,82 @@ func (id ID) String() string {
 }
 
 // Node 是一条原生 FIG 图层记录的概要。
+// Keep pointer-bearing/aligned fields together and compact scalar flags at
+// the tail: 960 bytes on the measured 64-bit Go ABI, versus 1032 previously.
+// These are in-memory fields, not the serialized Kiwi wire layout.
 type Node struct {
-	ID                       ID
 	Kind                     string
-	HasVectorData            bool
-	PointCount               uint32
-	StarInnerRadius          float32
 	BooleanOperation         string
 	Name                     string
-	Parent                   ID
-	HasParent                bool
 	Position                 string
+	MaskType                 string
+	Background               *Color
+	SizeLimits               SizeLimits
+	TargetAspectRatio        *AspectRatioTarget
+	invalidSizing            string
+	BlendMode                string
+	Arc                      *EllipseArc
+	StrokeAlign              string
+	StrokeJoin               string
+	Stack                    StackLayout
+	LayoutAlign              string
+	HorizontalConstraint     string
+	VerticalConstraint       string
+	Text                     string
+	FontFamily               string
+	FontPostScript           string
+	FontStyle                string
+	FontAxes                 []FontAxis
+	FontFeatures             []FontFeature
+	TextFormat               TextFormat
+	LineHeight               TextLength
+	LetterSpacing            TextLength
+	OverrideKey              *ID
+	Children                 []ID
+	recordIndex              int
+	variableStrokeSides      *[4]*float32
+	ID                       ID
+	PointCount               uint32
+	StarInnerRadius          float32
+	Parent                   ID
+	Width                    float32
+	Height                   float32
+	Opacity                  float32
+	Radius                   float32
+	CornerRadii              [4]float32
+	CornerSmoothing          float32
+	StrokeWeight             float32
+	LayoutGrow               float32
+	Transform                [6]float32
+	FontSize                 float32
+	ParagraphSpacing         float32
+	ParagraphIndent          float32
+	ListSpacing              float32
+	MainSymbol               ID
+	HasVectorData            bool
+	HasParent                bool
 	Internal                 bool
 	Visible                  bool
 	Locked                   bool
 	ClipsContent             bool
 	IsMask                   bool
 	ComponentSet             bool
-	MaskType                 string
 	ResizeToFit              bool
 	IsSlotContent            bool
-	Background               *Color
-	Width                    float32
-	Height                   float32
 	HasSize                  bool
-	SizeLimits               SizeLimits
 	boundSizeLimits          uint8
-	TargetAspectRatio        *AspectRatioTarget
-	invalidSizing            string
-	BlendMode                string
-	Opacity                  float32
-	Radius                   float32
 	HasRadius                bool
-	CornerRadii              [4]float32
 	CornerRadiiSet           [4]bool
 	IndependentCorners       bool
-	CornerSmoothing          float32
-	Arc                      *EllipseArc
 	IndependentStrokeWeights bool
-	StrokeWeight             float32
-	StrokeAlign              string
-	StrokeJoin               string
-	Stack                    StackLayout
-	LayoutGrow               float32
 	layoutGrowSpecified      bool
-	LayoutAlign              string
 	LayoutAbsolute           bool
-	HorizontalConstraint     string
-	VerticalConstraint       string
-	Transform                [6]float32
-	Text                     string
-	FontFamily               string
-	FontPostScript           string
-	FontStyle                string
-	FontSize                 float32
 	DetachedOpticalSize      bool
 	HasFontAxes              bool
-	FontAxes                 []FontAxis
-	FontFeatures             []FontFeature
-	TextFormat               TextFormat
-	LineHeight               TextLength
-	LetterSpacing            TextLength
-	ParagraphSpacing         float32
-	ParagraphIndent          float32
-	ListSpacing              float32
 	HangingList              bool
-	MainSymbol               ID
 	HasSymbol                bool
-	OverrideKey              *ID
-	Children                 []ID
-	recordIndex              int
 	hasVariableBindings      bool
 	hasVariableModes         bool
-	variableStrokeSides      *[4]*float32
 }
 
 // Document 索引一个独立 FIG 画布。每条源记录保留原始编码，供后续原位修改。
