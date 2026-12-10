@@ -125,3 +125,13 @@ Remaining: general dependency-aware layout and raster invalidation, full
 default-path RSS and broad tail-latency targets, additional advanced native
 editing, official Figma UI and other-platform runtime acceptance, and CI
 workflow authorization. Issue #5 remains open.
+
+## Release verification
+
+Combined implementation cc0001d: complete pure Go and Linux native
+test suites passed, Go Vet and module verification passed. Benchmark
+helper c902c53 compiled and ran successfully. Six pure CLI platform
+builds and Linux amd64 execution passed at ec279e0; indexed CLI
+pack/lookup/validate/unpack passed. Other-platform runtime acceptance,
+general partial rasterization and broad default-path performance gates
+are not claimed complete.
