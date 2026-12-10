@@ -76,6 +76,14 @@ func OpenCompact(ctx context.Context, source io.ReaderAt, size int64) (*Document
 // CompactStats reports how many nodes are materialized in the edit overlay.
 func (d *Document) CompactStats() figcodec.CompactStats { return d.model.CompactStats() }
 
+// Recompact releases compact edit overlays at a host-selected idle boundary.
+func (d *Document) Recompact(ctx context.Context) (bool, error) { return d.model.Recompact(ctx) }
+
+// RecompactIfNeeded applies the host's compact overlay-entry budget.
+func (d *Document) RecompactIfNeeded(ctx context.Context, maxOverlayEntries int) (bool, error) {
+	return d.model.RecompactIfNeeded(ctx, maxOverlayEntries)
+}
+
 // LookupLayer reads a selected FIG layer using the read-only structural scan.
 // The returned count is the number of live nodes. Unlike Open, it does not
 // perform full semantic decoding of unrelated nodes.
@@ -152,4 +160,10 @@ func (d *Document) PreviewWithRenderer(ctx context.Context, id ID, viewport View
 // Write 将文档保存到新输出流。应在成功后发布输出。
 func (d *Document) Write(ctx context.Context, output io.Writer) error {
 	return d.model.Write(ctx, output)
+}
+
+// NewLayoutSession creates an opt-in dependency-aware layout view for
+// repeated previews. Unsupported documents automatically use fresh views.
+func (d *Document) NewLayoutSession(renderer *render.Renderer) *preview.LayoutSession {
+	return preview.NewLayoutSession(d.model, renderer)
 }

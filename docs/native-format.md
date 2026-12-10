@@ -141,3 +141,13 @@ lookup must not be treated as a validated document revision. Use OpenPath,
 Validate and the full transaction APIs for editing and export. Do not run
 uncoordinated Git writes while reading the directory. No physical or logical
 format version changes are required.
+
+## Indexed archive V3 (opt-in)
+
+`gofig pack --indexed-archive` writes range-indexed blocks with first/last
+node IDs, record counts, byte lengths and SHA256 values. The range index
+is sorted and validated; lookup reads the selected block, while full Open
+checks every block and the graph. Unread blocks are not independently
+proven by a scoped lookup. Digests are integrity checks, not signatures.
+Logical Revision is unchanged; V1/V2 readers are still supported and the
+default remains V2 for large archives.

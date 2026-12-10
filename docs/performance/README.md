@@ -97,3 +97,4 @@ be tied to source/toolchain, and be validated against a no-PGO build and
 holdout workloads. Avoid committing profiles containing private design data.
 No performance claim is based only on a compiler flag or theoretical gain.
 - [Compact editable FIG model and conservative rendering patches](compact-model-and-patches.md)
+- [Long-session compaction, indexed archives and incremental preview](long-session-and-incremental.md)

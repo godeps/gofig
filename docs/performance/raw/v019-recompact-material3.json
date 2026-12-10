@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "implementation": "cc0001d",
+  "fixtureSha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+  "method": "3 independent compact full Open processes; rename 20,000 live records; post-GC HeapAlloc before/after recompact; explicit GC only in benchmark",
+  "runs": [
+    {
+      "after": {
+        "Enabled": true,
+        "LiveNodes": 87237,
+        "MaterializedNodes": 0,
+        "ColdRows": 87237,
+        "OverlayEntries": 0,
+        "Tombstones": 0
+      },
+      "afterHeapBytes": 114987552,
+      "before": {
+        "Enabled": true,
+        "LiveNodes": 87237,
+        "MaterializedNodes": 20000,
+        "ColdRows": 87237,
+        "OverlayEntries": 20000,
+        "Tombstones": 0
+      },
+      "beforeHeapBytes": 136889152,
+      "edits": 20000,
+      "fixtureBytes": 57312586,
+      "recompactMs": 102.382371
+    },
+    {
+      "after": {
+        "Enabled": true,
+        "LiveNodes": 87237,
+        "MaterializedNodes": 0,
+        "ColdRows": 87237,
+        "OverlayEntries": 0,
+        "Tombstones": 0
+      },
+      "afterHeapBytes": 114981592,
+      "before": {
+        "Enabled": true,
+        "LiveNodes": 87237,
+        "MaterializedNodes": 20000,
+        "ColdRows": 87237,
+        "OverlayEntries": 20000,
+        "Tombstones": 0
+      },
+      "beforeHeapBytes": 136883008,
+      "edits": 20000,
+      "fixtureBytes": 57312586,
+      "recompactMs": 90.7069
+    },
+    {
+      "after": {
+        "Enabled": true,
+        "LiveNodes": 87237,
+        "MaterializedNodes": 0,
+        "ColdRows": 87237,
+        "OverlayEntries": 0,
+        "Tombstones": 0
+      },
+      "afterHeapBytes": 114982024,
+      "before": {
+        "Enabled": true,
+        "LiveNodes": 87237,
+        "MaterializedNodes": 20000,
+        "ColdRows": 87237,
+        "OverlayEntries": 20000,
+        "Tombstones": 0
+      },
+      "beforeHeapBytes": 136883688,
+      "edits": 20000,
+      "fixtureBytes": 57312586,
+      "recompactMs": 99.370086
+    }
+  ]
+}
