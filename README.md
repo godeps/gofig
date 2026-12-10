@@ -262,3 +262,14 @@ and [performance handbook](docs/performance/README.md), [performance evidence](d
 Native v1 is experimental. Source-preserving imports retain complex FIG
 records and assets; arbitrary advanced-property editing, full performance
 gates and official Figma verification are not complete.
+
+## Scoped read-only lookup
+
+When an Agent only needs a single node and does not need whole-document
+semantic validation, use `gofig lookup --input document.fig --id 1:36`
+or `gofig lookup --input project.gofig --id NATIVE_NODE_ID`.
+The response includes a `validationScope` field. The normal `query`,
+`validate` and editing paths remain full-document operations.
+
+See [selective-read and renderer performance](docs/performance/selective-read.md)
+for exact scope, benchmark reproduction and remaining limitations.

@@ -35,3 +35,9 @@ does not rasterize. Do not use --allow-loss without user approval for the
 specific conversion; examine compatibility reports. Native v1 is experimental.
 Do not overwrite input files by using the same output path. Only
 `--in-place` is the supported journaled native directory update path.
+
+For a read-only exact-ID lookup on an already understood project, use
+`gofig lookup --input project.gofig --id NODE_ID` (also supports FIG).
+Read the returned validationScope. It is deliberately narrower than query
+or validate and never authorizes an edit on its own. For whole-document
+assurance, full query, validation or apply must still be used.
