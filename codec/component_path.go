@@ -26,7 +26,7 @@ func (d *Document) ResolveInstanceEditsForReview(ctx context.Context, geometry I
 
 // InstanceComponentStructure 只读取会改变实例主组件和子树的覆盖，用于规划组件构建顺序。
 func (d *Document) InstanceComponentStructure(ctx context.Context, id ID) (InstanceGeometry, error) {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Kind != "INSTANCE" || !node.HasSymbol {
 		return InstanceGeometry{}, errors.New("FIG 实例缺少有效的主组件")
 	}
@@ -67,7 +67,7 @@ func (d *Document) EffectiveInstanceGeometry(ctx context.Context, id, replacemen
 }
 
 func (r *ComponentDefinitionResolver) effectiveInstanceGeometry(ctx context.Context, id, replacement ID, review bool) (InstanceGeometry, error) {
-	node := r.document.nodes[id]
+	node := r.document.nodeRef(id)
 	if node == nil || node.Kind != "INSTANCE" || !node.HasSymbol {
 		return InstanceGeometry{}, errors.New("FIG 实例缺少有效的主组件")
 	}
@@ -304,7 +304,7 @@ func (r *instancePathResolver) routing(ctx context.Context, geometry InstanceGeo
 				continue
 			}
 			var explicit map[string]*Node
-			if d.nodes[target.MainSymbol] != nil {
+			if d.nodeRef(target.MainSymbol) != nil {
 				own, err := r.nestedRouting(ctx, target, ID{})
 				if err != nil {
 					return instanceRouting{}, err
@@ -344,7 +344,7 @@ func (r instanceRouting) replacedAbsent() bool {
 }
 
 func (r *instancePathResolver) componentTarget(id ID) *Node {
-	if node := r.document.nodes[id]; node != nil {
+	if node := r.document.nodeRef(id); node != nil {
 		return node
 	}
 	return &Node{ID: id}
@@ -471,7 +471,7 @@ type retiredInstancePath struct {
 
 // 原放置自己的属性也可以选择嵌套组件。只有整条路径在换件前确实可达，才归档其覆盖。
 func (r *instancePathResolver) priorPlacementPath(ctx context.Context, routing instanceRouting, owner ID, path []ID, missing missingInstanceSegment) (InstancePathDiagnostic, error) {
-	placed := r.document.nodes[owner]
+	placed := r.document.nodeRef(owner)
 	if placed == nil || !placed.HasSymbol || placed.MainSymbol != routing.original.ID {
 		return InstancePathDiagnostic{}, nil
 	}
@@ -558,7 +558,7 @@ func (r *instancePathResolver) resolveInstanceLayer(ctx context.Context, routing
 					key := InstancePathKey(boundaries[scope.start:])
 					parents = append(parents, scope.route.properties[key], scope.route.replacements[key])
 					for _, id := range scope.route.previous[key] {
-						parents = append(parents, r.document.nodes[id])
+						parents = append(parents, r.document.nodeRef(id))
 					}
 				}
 				for _, parent := range parents {
@@ -740,7 +740,7 @@ func (e missingInstanceDefinition) Error() string {
 func (d *Document) withDependencyEvidence(ctx context.Context, err error) error {
 	missing, ok := errors.AsType[missingInstanceDefinition](err)
 	if ok {
-		if node := d.nodes[missing.instance]; node != nil && node.HasSymbol {
+		if node := d.nodeRef(missing.instance); node != nil && node.HasSymbol {
 			return d.missingComponent(ctx, missing.instance, missing.component)
 		}
 	}
@@ -756,7 +756,7 @@ func (d *Document) findInstanceSegment(ctx context.Context, root *Node, step ID,
 		}
 		id := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		candidate := d.nodes[id]
+		candidate := d.nodeRef(id)
 		if candidate == nil {
 			return nil, fmt.Errorf("图层 %s 缺失", id)
 		}

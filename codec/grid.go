@@ -52,7 +52,7 @@ type gridPlan struct {
 
 // CheckGridLayout 用源文件的位置、尺寸及实例缓存核对当前网格。
 func (d *Document) CheckGridLayout(ctx context.Context, id ID) error {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Stack.Direction != "GRID" {
 		return fmt.Errorf("FIG 图层 %s 不是网格容器", id)
 	}
@@ -117,7 +117,7 @@ func (d *Document) measureGrid(ctx context.Context, node Node, children []Node, 
 	for _, p := range plan.placements {
 		if p.node.Kind == "INSTANCE" && (p.Held[0] || p.Held[1]) {
 			// 源尺寸缓存只能用在原有大小。移动整盒子可继续使用现有组件布局。
-			source := d.nodes[p.node.ID]
+			source := d.nodeRef(p.node.ID)
 			if err := d.checkGridInstanceSize(ctx, source); err != nil {
 				return figrender.Layout{}, nil, fmt.Errorf("FIG 网格 %s 的图层 %s: %w", node.ID, source.ID, err)
 			}
@@ -131,7 +131,7 @@ func (d *Document) measureGrid(ctx context.Context, node Node, children []Node, 
 }
 
 func (d *Document) gridHeightHeld(node *Node) bool {
-	parent := d.nodes[node.Parent]
+	parent := d.nodeRef(node.Parent)
 	if parent == nil || node.LayoutAbsolute {
 		return false
 	}
@@ -188,7 +188,7 @@ func (d *Document) gridPlacements(
 	for _, id := range node.Children {
 		child := views[id]
 		if child == nil {
-			child = d.nodes[id]
+			child = d.nodeRef(id)
 		}
 		if child.LayoutAbsolute {
 			if child.HasSize && (!SupportsResizeConstraint(child.HorizontalConstraint) || !SupportsResizeConstraint(child.VerticalConstraint)) {

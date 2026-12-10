@@ -201,7 +201,7 @@ func (r *paletteReader) rawOccurrencePaints(
 		if err != nil {
 			return palettePaintList{}, err
 		}
-		if node := r.styles.document.nodes[id]; node == nil || node.Kind != "INSTANCE" {
+		if node := r.styles.document.nodeRef(id); node == nil || node.Kind != "INSTANCE" {
 			continue
 		}
 		record := r.instances[id]
@@ -249,7 +249,7 @@ func (d *Document) paletteInstanceRecord(ctx context.Context, id ID) (*paletteIn
 	if field == nil {
 		return nil, errPaletteOverride
 	}
-	symbol, err := lookupField(ctx, d.node, d.records[d.nodes[id].recordIndex], field.Name)
+	symbol, err := lookupField(ctx, d.node, d.records[d.nodeRef(id).recordIndex], field.Name)
 	if err != nil {
 		return nil, err
 	}

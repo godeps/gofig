@@ -17,7 +17,7 @@ func (d *Document) GridRecords(ctx context.Context, id ID) (GridLayout, map[ID]G
 	if err := d.CheckGridLayout(ctx, id); err != nil {
 		return GridLayout{}, nil, err
 	}
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	axes, err := d.readGridAxes(ctx, node)
 	if err != nil {
 		return GridLayout{}, nil, err
@@ -33,7 +33,7 @@ func (d *Document) GridRecords(ctx context.Context, id ID) (GridLayout, map[ID]G
 	indices := gridTrackIndices(axes)
 	items := make(map[ID]GridItemRecord, len(node.Children))
 	for _, childID := range node.Children {
-		child := d.nodes[childID]
+		child := d.nodeRef(childID)
 		item := gridItem{node: child, start: [2]int{-1, -1}, span: [2]int{1, 1}}
 		align, err := d.readGridItemFields(ctx, &item, indices)
 		if err != nil {

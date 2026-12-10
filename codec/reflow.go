@@ -37,7 +37,7 @@ func (d *Document) ReflowInEdit(ctx context.Context, id ID, effective func(Node)
 
 func (d *Document) reflowNode(ctx context.Context, node *Node, explicitBefore *[2]float32, effective func(Node) (Node, error)) error {
 	var held [2]bool
-	if parent := d.nodes[node.Parent]; node.HasParent && parent != nil && !node.LayoutAbsolute {
+	if parent := d.nodeRef(node.Parent); node.HasParent && parent != nil && !node.LayoutAbsolute {
 		if parent.Stack.Direction == "GRID" {
 			held = node.gridFillAxes()
 		} else if node.stretchesIn(parent) {
@@ -98,7 +98,7 @@ func (d *Document) reflow(ctx context.Context, node *Node, held [2]bool, explici
 	}
 	views := make([]Node, 0, len(children))
 	for _, id := range children {
-		child := *d.nodes[id]
+		child := *d.nodeRef(id)
 		if child.LayoutAbsolute {
 			continue
 		}
@@ -329,7 +329,7 @@ func (d *Document) layoutFlow(node *Node) string {
 		if !node.HasParent {
 			break
 		}
-		node = d.nodes[node.Parent]
+		node = d.nodeRef(node.Parent)
 	}
 	return "LTR"
 }

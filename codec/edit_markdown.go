@@ -22,7 +22,7 @@ func (d *Document) ReplaceInlineText(
 	runs []InlineTextRun,
 	paragraphs []InlineTextParagraph,
 ) (bool, error) {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Kind != "TEXT" {
 		return false, errors.New("Markdown 需要原生文字图层")
 	}
@@ -84,7 +84,7 @@ func (d *Document) writeInlineReplacement(ctx context.Context, node *Node, conte
 	if err != nil {
 		return err
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return err
 	}
 	node = d.mutableNode(node.ID)

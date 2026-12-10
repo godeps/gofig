@@ -1,0 +1,450 @@
+{
+  "schemaVersion": 1,
+  "method": "file-backed complete SDK Open, 5 alternating independent processes per configuration, one warmup, GOMAXPROCS=4, GOGC=100; compact is full semantic decoding with alternate storage",
+  "fixtures": {
+    "slots": {
+      "sha256": "5d3c0855b44db5552c8ac801225062b5f4d88bed08fc7e1a72b829cbb00b29a6",
+      "versions": {
+        "v017": {
+          "p50Ms": 4.55115,
+          "rssKiBMedian": 5760,
+          "samples": [
+            {
+              "ms": 4.374253,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.997778,
+              "rssKiB": 6400,
+              "stats": null
+            },
+            {
+              "ms": 4.55115,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.427526,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 6.196369,
+              "rssKiB": 5760,
+              "stats": null
+            }
+          ]
+        },
+        "full": {
+          "p50Ms": 4.69863,
+          "rssKiBMedian": 5760,
+          "samples": [
+            {
+              "ms": 4.69863,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.509681,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.765518,
+              "rssKiB": 5120,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.724287,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.692696,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            }
+          ]
+        },
+        "compact": {
+          "p50Ms": 4.48113,
+          "rssKiBMedian": 5760,
+          "samples": [
+            {
+              "ms": 4.632401,
+              "rssKiB": 6400,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.460722,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.70517,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.48113,
+              "rssKiB": 6400,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.240791,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            }
+          ]
+        }
+      }
+    },
+    "material3": {
+      "sha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+      "versions": {
+        "v017": {
+          "p50Ms": 492.917375,
+          "rssKiBMedian": 152320,
+          "samples": [
+            {
+              "ms": 494.190026,
+              "rssKiB": 151040,
+              "stats": null
+            },
+            {
+              "ms": 513.511597,
+              "rssKiB": 152320,
+              "stats": null
+            },
+            {
+              "ms": 492.917375,
+              "rssKiB": 152320,
+              "stats": null
+            },
+            {
+              "ms": 462.978509,
+              "rssKiB": 150400,
+              "stats": null
+            },
+            {
+              "ms": 484.610023,
+              "rssKiB": 152960,
+              "stats": null
+            }
+          ]
+        },
+        "full": {
+          "p50Ms": 493.962408,
+          "rssKiBMedian": 151680,
+          "samples": [
+            {
+              "ms": 464.551995,
+              "rssKiB": 152320,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 493.962408,
+              "rssKiB": 151680,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 489.985657,
+              "rssKiB": 151680,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 494.736121,
+              "rssKiB": 151040,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 494.658002,
+              "rssKiB": 151680,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            }
+          ]
+        },
+        "compact": {
+          "p50Ms": 592.397389,
+          "rssKiBMedian": 115840,
+          "samples": [
+            {
+              "ms": 621.813666,
+              "rssKiB": 115840,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 592.397389,
+              "rssKiB": 115840,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 605.87643,
+              "rssKiB": 115840,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 536.035854,
+              "rssKiB": 116480,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 571.921539,
+              "rssKiB": 115840,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            }
+          ]
+        }
+      }
+    },
+    "nuxtui": {
+      "sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+      "versions": {
+        "v017": {
+          "p50Ms": 2672.869136,
+          "rssKiBMedian": 598400,
+          "samples": [
+            {
+              "ms": 2672.869136,
+              "rssKiB": 596480,
+              "stats": null
+            },
+            {
+              "ms": 2710.975859,
+              "rssKiB": 598400,
+              "stats": null
+            },
+            {
+              "ms": 2890.539986,
+              "rssKiB": 598400,
+              "stats": null
+            },
+            {
+              "ms": 2625.955247,
+              "rssKiB": 598400,
+              "stats": null
+            },
+            {
+              "ms": 2628.925639,
+              "rssKiB": 596480,
+              "stats": null
+            }
+          ]
+        },
+        "full": {
+          "p50Ms": 2687.670739,
+          "rssKiBMedian": 598400,
+          "samples": [
+            {
+              "ms": 2480.677709,
+              "rssKiB": 594560,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2658.566155,
+              "rssKiB": 599680,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2687.670739,
+              "rssKiB": 599040,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2753.427071,
+              "rssKiB": 598400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2906.947551,
+              "rssKiB": 593920,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            }
+          ]
+        },
+        "compact": {
+          "p50Ms": 2803.485396,
+          "rssKiBMedian": 476160,
+          "samples": [
+            {
+              "ms": 2743.480804,
+              "rssKiB": 476160,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2803.485396,
+              "rssKiB": 475520,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2789.021287,
+              "rssKiB": 478720,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 3101.410592,
+              "rssKiB": 476160,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 3215.005387,
+              "rssKiB": 471040,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

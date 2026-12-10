@@ -351,7 +351,7 @@ func (n Node) NativeMaskSupported() bool {
 
 // InMaskSource 判断源图层是否属于蒙版自身或它的子树。
 func (d *Document) InMaskSource(id ID) bool {
-	for node := d.nodes[id]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil; node = d.nodeRef(node.Parent) {
 		if node.IsMask {
 			return true
 		}

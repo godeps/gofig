@@ -88,7 +88,7 @@ func (d *Document) LocalizeToolPosition(node Node, change GeometryChange) Geomet
 		return change
 	}
 	group := [6]float32{1, 0, 0, 0, 1, 0}
-	for parent := d.nodes[node.Parent]; parent != nil && (parent.IsFittedGroup() || parent.Kind == "BOOLEAN_OPERATION"); parent = d.nodes[parent.Parent] {
+	for parent := d.nodeRef(node.Parent); parent != nil && (parent.IsFittedGroup() || parent.Kind == "BOOLEAN_OPERATION"); parent = d.nodeRef(parent.Parent) {
 		group = multiplyTransform(parent.Transform, group)
 	}
 	if group == ([6]float32{1, 0, 0, 0, 1, 0}) {
@@ -166,7 +166,7 @@ func (d *Document) changeGeometry(ctx context.Context, id ID, change GeometryCha
 		return d.setGeometry(ctx, node, change, literal)
 	}
 	return d.Edit(func(draft *Document) error {
-		return draft.resizeGeometry(ctx, draft.nodes[id], change, false, literal)
+		return draft.resizeGeometry(ctx, draft.nodeRef(id), change, false, literal)
 	})
 }
 
@@ -349,7 +349,7 @@ func (d *Document) setGeometry(ctx context.Context, node *Node, change GeometryC
 		change.Visible != nil && *change.Visible != node.Visible || change.Radius != nil && *change.Radius != node.Radius
 	affectsOwnResult := change.Radius != nil && (*change.Radius != node.Radius || len(unbound) != 0)
 	if affectsOperands || affectsOwnResult {
-		start := d.nodes[node.Parent]
+		start := d.nodeRef(node.Parent)
 		if affectsOwnResult && node.Kind == "BOOLEAN_OPERATION" {
 			start = node
 		}
@@ -388,7 +388,7 @@ func (d *Document) Delete(ctx context.Context, id ID) error {
 	if !d.routingConnectors && len(d.connectorIDs) != 0 {
 		return d.EditWithConnectorRouting(ctx, nil, func(draft *Document) error { return draft.Delete(ctx, id) })
 	}
-	root := d.nodes[id]
+	root := d.nodeRef(id)
 	if root == nil || root.Kind == "DOCUMENT" || root.Kind == "CANVAS" || !root.HasParent {
 		return errors.New("图层无法从文档中删除")
 	}
@@ -397,11 +397,11 @@ func (d *Document) Delete(ctx context.Context, id ID) error {
 	}
 	ids := []ID{id}
 	for i := 0; i < len(ids); i++ {
-		ids = append(ids, d.nodes[ids[i]].Children...)
+		ids = append(ids, d.nodeRef(ids[i]).Children...)
 	}
 	patched := make([][]byte, len(ids))
 	for i, child := range ids {
-		raw, err := d.encodePatch(ctx, d.nodes[child], map[string]any{"phase": "REMOVED"})
+		raw, err := d.encodePatch(ctx, d.nodeRef(child), map[string]any{"phase": "REMOVED"})
 		if err != nil {
 			return err
 		}
@@ -413,8 +413,8 @@ func (d *Document) Delete(ctx context.Context, id ID) error {
 	}
 	removed := make(map[ID]bool, len(ids))
 	for i, child := range ids {
-		d.records[d.nodes[child].recordIndex] = patched[i]
-		delete(d.nodes, child)
+		d.records[d.nodeRef(child).recordIndex] = patched[i]
+		d.removeNode(child)
 		delete(d.dirtyBooleans, child)
 		delete(d.generatedAppearance, child)
 		removed[child] = true
@@ -432,7 +432,7 @@ func (d *Document) ReplaceSlot(ctx context.Context, previous, replacement ID) er
 			return draft.ReplaceSlot(ctx, previous, replacement)
 		})
 	}
-	old, next := d.nodes[previous], d.mutableNode(replacement)
+	old, next := d.nodeRef(previous), d.mutableNode(replacement)
 	if old == nil || next == nil || old.ID == next.ID || !old.HasParent || !next.HasParent || old.Parent != next.Parent {
 		return errors.New("替换图层须位于同一个画布容器")
 	}
@@ -482,7 +482,7 @@ func (d *Document) reparent(ctx context.Context, id, newParent ID, preserveWorld
 	if d.parentDepth(newParent)+d.subtreeDepth(id) > 256 {
 		return errors.New("移动后的 FIG 图层嵌套超过 256 层")
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent], parent); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent), parent); err != nil {
 		return err
 	}
 	local := node.Transform
@@ -561,7 +561,7 @@ func (d *Document) encodePatch(ctx context.Context, node *Node, updates map[stri
 
 func (d *Document) parentDepth(id ID) int {
 	depth := 0
-	for node := d.nodes[id]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil; node = d.nodeRef(node.Parent) {
 		depth++
 		if !node.HasParent {
 			break
@@ -575,7 +575,7 @@ func (d *Document) subtreeDepth(id ID) int {
 	var visit func(ID, int)
 	visit = func(id ID, depth int) {
 		maxDepth = max(maxDepth, depth)
-		for _, child := range d.nodes[id].Children {
+		for _, child := range d.nodeRef(id).Children {
 			visit(child, depth+1)
 		}
 	}
@@ -585,7 +585,7 @@ func (d *Document) subtreeDepth(id ID) int {
 
 func (d *Document) worldTransform(id ID) [6]float32 {
 	transform := [6]float32{1, 0, 0, 0, 1, 0}
-	for node := d.nodes[id]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil; node = d.nodeRef(node.Parent) {
 		transform = multiplyTransform(node.Transform, transform)
 		if !node.HasParent {
 			break
@@ -596,7 +596,7 @@ func (d *Document) worldTransform(id ID) [6]float32 {
 
 // WorldTransform 返回指定图层在页面坐标中的仿射变换。
 func (d *Document) WorldTransform(id ID) ([6]float32, bool) {
-	if d.nodes[id] == nil {
+	if d.nodeRef(id) == nil {
 		return [6]float32{}, false
 	}
 	return d.worldTransform(id), true

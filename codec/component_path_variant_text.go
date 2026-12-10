@@ -22,11 +22,11 @@ func (d *Document) variantTextCache(ctx context.Context, geometry InstanceGeomet
 	if _, authored := geometry.Overrides[InstancePathKey(edit.Path)]; authored {
 		return ID{}, ID{}, false, nil
 	}
-	old, active := d.nodes[missing.id], missing.scope
+	old, active := d.nodeRef(missing.id), missing.scope
 	if old == nil || old.Kind != "TEXT" || !old.HasParent || !active.HasParent || active.Kind != "SYMBOL" {
 		return ID{}, ID{}, false, nil
 	}
-	previous, set := d.nodes[old.Parent], d.nodes[active.Parent]
+	previous, set := d.nodeRef(old.Parent), d.nodeRef(active.Parent)
 	if previous == nil || previous == active || previous.Kind != "SYMBOL" || !previous.HasParent || previous.Parent != active.Parent || set == nil || !set.ComponentSet {
 		return ID{}, ID{}, false, nil
 	}
@@ -37,7 +37,7 @@ func (d *Document) variantTextCache(ctx context.Context, geometry InstanceGeomet
 	}
 	var match *Node
 	for _, id := range active.Children {
-		child := d.nodes[id]
+		child := d.nodeRef(id)
 		if child == nil || child.Kind != "TEXT" {
 			continue
 		}

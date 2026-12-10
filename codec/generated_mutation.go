@@ -20,7 +20,7 @@ type GeneratedSlotMutation struct {
 // BeginGeneratedSlotMutation 记录临时图层的编辑前状态。
 func (d *Document) BeginGeneratedSlotMutation(ctx context.Context, layer ID) (GeneratedSlotMutation, error) {
 	mutation := GeneratedSlotMutation{layer: layer, fields: make(map[string][]byte)}
-	if node := d.nodes[layer]; node != nil {
+	if node := d.nodeRef(layer); node != nil {
 		mutation.size = [2]float32{node.Width, node.Height}
 	}
 	err := d.VisitFields(ctx, layer, func(field *kiwi.Field, raw []byte) error {
@@ -40,8 +40,8 @@ func (d *Document) BeginGeneratedSlotMutation(ctx context.Context, layer ID) (Ge
 func (d *Document) ApplyGeneratedSlotMutation(
 	ctx context.Context, owner ID, slot uint32, projection *Document, before GeneratedSlotMutation,
 ) (bool, error) {
-	host := d.nodes[owner]
-	child := projection.nodes[before.layer]
+	host := d.nodeRef(owner)
+	child := projection.nodeRef(before.layer)
 	if host == nil || !host.IsGeneratedFrame() || child == nil || child.Parent != owner {
 		return false, errors.New("FIG 生成图层的宿主或编辑投影无效")
 	}

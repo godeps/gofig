@@ -135,7 +135,7 @@ func (r *StyleResolver) ReplaceSolidColors(ctx context.Context, id ID, replaceme
 		if err != nil {
 			return nil, err
 		}
-		encoded, err := lookupField(ctx, d.node, d.records[d.nodes[source].recordIndex], key)
+		encoded, err := lookupField(ctx, d.node, d.records[d.nodeRef(source).recordIndex], key)
 		if err != nil {
 			return nil, err
 		}

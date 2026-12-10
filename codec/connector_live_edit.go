@@ -34,7 +34,7 @@ func (d *Document) updateLiveConnectors(ctx context.Context, before *Document, c
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		previous, current := before.nodes[id], d.nodes[id]
+		previous, current := before.nodeRef(id), d.nodeRef(id)
 		if previous == nil {
 			continue
 		}
@@ -85,7 +85,7 @@ func (d *Document) connectorInputsChanged(ctx context.Context, before *Document,
 			if err != nil || id == unsetConnectorTarget {
 				return err
 			}
-			old, now := before.nodes[id], d.nodes[id]
+			old, now := before.nodeRef(id), d.nodeRef(id)
 			oldAttached := old != nil && before.connectorPage(id) == oldPage
 			attached := now != nil && d.connectorPage(id) == newPage
 			if oldAttached != attached {
@@ -145,7 +145,7 @@ func (d *Document) updateLiveConnector(ctx context.Context, before *Document, pr
 	inputsChanged := oldSource.line != source.line || oldSource.caps != source.caps || oldSource.weight != source.weight ||
 		oldSource.ends != source.ends || !slices.Equal(oldSource.elbow, source.elbow) || !slices.Equal(oldSource.bezier, source.bezier)
 	for i, end := range source.ends {
-		if !end.bound || d.nodes[end.target] != nil && d.connectorPage(end.target) == d.connectorPage(current.Parent) {
+		if !end.bound || d.nodeRef(end.target) != nil && d.connectorPage(end.target) == d.connectorPage(current.Parent) {
 			continue
 		}
 		if oldSource.ends[i].target != end.target || !oldSource.ends[i].bound {

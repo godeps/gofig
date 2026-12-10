@@ -87,7 +87,7 @@ func (d *Document) commitOccurrenceContent(
 	if err != nil {
 		return err
 	}
-	index := d.nodes[id].recordIndex
+	index := d.nodeRef(id).recordIndex
 	original := d.records[index]
 	d.records[index] = next
 	if err := check(); err != nil {
@@ -115,7 +115,7 @@ func (d *Document) occurrenceContentTargetWithParent(
 	var target InstanceOccurrence
 	var parent, targetParent Node
 	var protected bool
-	for node := d.nodes[id]; node != nil && node.HasParent; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil && node.HasParent; node = d.nodeRef(node.Parent) {
 		if node.Locked || node.Internal || node.IsMask || d.IsBooleanOperand(node.ID) {
 			return target, targetParent, errors.New("实例放置被锁定或需要重算蒙版或布尔轮廓")
 		}
@@ -241,7 +241,7 @@ func (d *Document) rewriteOccurrenceContent(
 	if err != nil {
 		return nil, err
 	}
-	original := d.records[d.nodes[id].recordIndex]
+	original := d.records[d.nodeRef(id).recordIndex]
 	clearDerived := patch.clearDerived
 	if patch.invalidatesText() {
 		clearDerived = append(clearDerived, "derivedTextData")

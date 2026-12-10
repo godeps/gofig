@@ -36,7 +36,7 @@ type VariableScope struct {
 
 // Scope 返回真实图层的模式。只有保存了模式的图层才需要扫描记录或缓存。
 func (r *VariableResolver) Scope(ctx context.Context, id ID) (*VariableScope, error) {
-	node := r.document.nodes[id]
+	node := r.document.nodeRef(id)
 	if node == nil {
 		return &r.defaults, nil
 	}

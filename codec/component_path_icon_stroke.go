@@ -19,13 +19,13 @@ func (r *instancePathResolver) historicalIconStroke(ctx context.Context, routing
 		!historicalStrokeFields(edit) || *edit.StrokeWeight <= 0 || !strokeLength(*edit.StrokeWeight) {
 		return ID{}, ID{}, false, nil
 	}
-	placement, old, active := d.nodes[edit.Path[0]], d.nodes[missing.id], missing.scope
+	placement, old, active := d.nodeRef(edit.Path[0]), d.nodeRef(missing.id), missing.scope
 	if placement == nil || placement.Kind != "INSTANCE" || !placement.HasParent || placement.Parent != routing.root.ID ||
 		!placement.HasSize || placement.MainSymbol != active.ID ||
 		old == nil || !old.HasParent || !active.HasParent || len(active.Children) != 1 {
 		return ID{}, ID{}, false, nil
 	}
-	previous, leaf := d.nodes[old.Parent], d.nodes[active.Children[0]]
+	previous, leaf := d.nodeRef(old.Parent), d.nodeRef(active.Children[0])
 	if previous == nil || previous == active || previous.Kind != "SYMBOL" || !previous.HasParent ||
 		previous.Parent != active.Parent || !slices.Equal(previous.Children, []ID{old.ID}) ||
 		leaf == nil || !leaf.HasParent || leaf.Parent != active.ID || old.Kind != "VECTOR" || leaf.Kind != "VECTOR" ||
@@ -33,7 +33,7 @@ func (r *instancePathResolver) historicalIconStroke(ctx context.Context, routing
 		old.Transform != leaf.Transform || old.StrokeAlign != "CENTER" || leaf.StrokeAlign != "CENTER" {
 		return ID{}, ID{}, false, nil
 	}
-	if library := d.nodes[active.Parent]; library == nil || library.Kind != "FRAME" {
+	if library := d.nodeRef(active.Parent); library == nil || library.Kind != "FRAME" {
 		return ID{}, ID{}, false, nil
 	}
 	if _, found, err := r.definitions.archivedSwapReference(ctx, placement, routing.root); err != nil || !found {

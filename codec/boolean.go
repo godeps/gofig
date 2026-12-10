@@ -56,14 +56,14 @@ func (d *Document) invalidateBoolean(id ID) {
 
 func (d *Document) invalidateBooleansAbove(node *Node) {
 	if node.HasParent {
-		d.invalidateBooleansFrom(d.nodes[node.Parent])
+		d.invalidateBooleansFrom(d.nodeRef(node.Parent))
 	}
 }
 
 // IsBooleanOperand 报告图层是否位于布尔运算的操作数子树中。
 func (d *Document) IsBooleanOperand(id ID) bool {
-	for node := d.nodes[id]; node != nil && node.HasParent; {
-		node = d.nodes[node.Parent]
+	for node := d.nodeRef(id); node != nil && node.HasParent; {
+		node = d.nodeRef(node.Parent)
 		if node != nil && node.Kind == "BOOLEAN_OPERATION" {
 			return true
 		}
@@ -72,7 +72,7 @@ func (d *Document) IsBooleanOperand(id ID) bool {
 }
 
 func (d *Document) invalidateBooleansFrom(node *Node) {
-	for ; node != nil; node = d.nodes[node.Parent] {
+	for ; node != nil; node = d.nodeRef(node.Parent) {
 		if node.Kind == "BOOLEAN_OPERATION" {
 			d.invalidateBoolean(node.ID)
 		}
@@ -84,7 +84,7 @@ func (d *Document) invalidateBooleansFrom(node *Node) {
 
 // booleanPaintRoots 给出填充或描边几何改变时须检查的布尔祖先链起点。
 func (d *Document) booleanPaintRoots(ctx context.Context, node *Node, stroke bool) []*Node {
-	first := d.nodes[node.Parent]
+	first := d.nodeRef(node.Parent)
 	if stroke && node.Kind == "BOOLEAN_OPERATION" {
 		first = node
 	}
@@ -94,14 +94,14 @@ func (d *Document) booleanPaintRoots(ctx context.Context, node *Node, stroke boo
 	roots := []*Node{first}
 	resolver := NewStyleResolver(d)
 	for _, id := range d.order {
-		owner := d.nodes[id]
+		owner := d.nodeRef(id)
 		if owner.Internal {
 			continue
 		}
 		for _, fields := range [...]paintFields{fillFields, strokeFields} {
 			source, _, err := resolver.paintSource(ctx, id, fields)
 			if err != nil || source == node.ID {
-				parent := d.nodes[owner.Parent]
+				parent := d.nodeRef(owner.Parent)
 				if fields == strokeFields && owner.Kind == "BOOLEAN_OPERATION" {
 					parent = owner
 				}
@@ -134,7 +134,7 @@ func (d *Document) changesBooleanFill(ctx context.Context, node *Node) bool {
 
 // BooleanGeometry 读取结果轮廓，或用当前操作数求值。空结果的轮廓数组为空。
 func (d *Document) BooleanGeometry(ctx context.Context, id ID) (fills, strokes []GeometryPath, err error) {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Kind != "BOOLEAN_OPERATION" {
 		return nil, nil, fmt.Errorf("FIG 布尔图层不存在: %s", id)
 	}
@@ -145,7 +145,7 @@ func (d *Document) BooleanGeometry(ctx context.Context, id ID) (fills, strokes [
 // imported file also carries an older fillGeometry cache. The saved outline remains
 // available for shapes the archive cannot reconstruct and for flattened operations.
 func (d *Document) BooleanPaintGeometry(ctx context.Context, id ID) ([]GeometryPath, error) {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Kind != "BOOLEAN_OPERATION" {
 		return nil, fmt.Errorf("没有布尔图层 %s", id)
 	}
@@ -190,7 +190,7 @@ func (r *booleanResolver) fillGeometry(ctx context.Context, node *Node) ([]Geome
 		return nil, false, fmt.Errorf("FIG 布尔图层 %s 使用未知运算 %q", node.ID, node.BooleanOperation)
 	}
 	if r.live && node.Radius == 0 && slices.ContainsFunc(node.Children, func(id ID) bool {
-		child := r.doc.nodes[id]
+		child := r.doc.nodeRef(id)
 		return child != nil && child.Visible && !child.Internal
 	}) {
 		if paths, ok := r.fills[node.ID]; ok {
@@ -246,7 +246,7 @@ func (r *booleanResolver) combineChildren(ctx context.Context, node *Node, opera
 		if err := ctx.Err(); err != nil {
 			return figrender.PathResult{}, err
 		}
-		child := r.doc.nodes[id]
+		child := r.doc.nodeRef(id)
 		if child == nil {
 			return figrender.PathResult{}, fmt.Errorf("缺少操作数 %s", id)
 		}
@@ -452,7 +452,7 @@ func (d *Document) ResolvedBooleanEdits(ctx context.Context) (*Document, error) 
 	}
 	roots := make([]*Node, 0, len(d.dirtyBooleans))
 	for id := range d.dirtyBooleans {
-		roots = append(roots, d.nodes[id])
+		roots = append(roots, d.nodeRef(id))
 	}
 	if err := d.checkPlacedBooleanEdits(ctx, roots...); err != nil {
 		return nil, err
@@ -474,7 +474,7 @@ func (d *Document) resolveBooleanEdits(ctx context.Context, draft *Document) err
 		if !d.dirtyBooleans[id] {
 			continue
 		}
-		fills, _, err := resolver.geometry(ctx, d.nodes[id])
+		fills, _, err := resolver.geometry(ctx, d.nodeRef(id))
 		if err != nil {
 			return err
 		}

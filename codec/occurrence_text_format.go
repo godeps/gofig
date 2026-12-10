@@ -111,7 +111,7 @@ func (d *Document) SetOccurrenceTextSize(ctx context.Context, path string, width
 	if err != nil {
 		return err
 	}
-	index := d.nodes[owner].recordIndex
+	index := d.nodeRef(owner).recordIndex
 	original := d.records[index]
 	patch := map[string]any{"size": map[string]any{"x": width, "y": height}}
 	next, err := d.encodeDerivedInstanceGeometry(ctx, original, key, patch)

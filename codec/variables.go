@@ -57,7 +57,7 @@ type VariableResource struct {
 func (d *Document) VariableResources(ctx context.Context) ([]VariableResource, error) {
 	var result []VariableResource
 	for _, id := range d.order {
-		node := d.nodes[id]
+		node := d.nodeRef(id)
 		if node.Kind != "VARIABLE" && node.Kind != "VARIABLE_SET" {
 			continue
 		}

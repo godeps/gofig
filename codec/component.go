@@ -249,7 +249,7 @@ func (g InstanceGeometry) childLayout(document *Document, prefix string, childre
 		_, maxLimit := edit.Presentation["maxSize"]
 		resized, repositioned, limits := edit.Size != nil, edit.StackPositioning != "", minLimit || maxLimit
 		if document != nil {
-			if child := document.nodes[id]; child != nil {
+			if child := document.nodeRef(id); child != nil {
 				absolute := child.LayoutAbsolute
 				if repositioned {
 					absolute = edit.StackPositioning == "ABSOLUTE"
