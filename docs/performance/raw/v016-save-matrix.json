@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "method": "alternating file-backed CLI rename and save, 5 runs each after one warmup, fixed 4 CPUs/GOMAXPROCS=4; verify output query and page counts",
+  "cpuAffinity": [
+    72,
+    73,
+    74,
+    75
+  ],
+  "fixtures": {
+    "material3": {
+      "v015": {
+        "p50Ms": 1522.565986,
+        "peakRssKiBMedian": 291840,
+        "bytesMedian": 57337310,
+        "samples": [
+          {
+            "ms": 1418.982626,
+            "rssKiB": 291840,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1469.590187,
+            "rssKiB": 291840,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1522.565986,
+            "rssKiB": 291840,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1823.336714,
+            "rssKiB": 292480,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1920.610421,
+            "rssKiB": 291200,
+            "bytes": 57337310
+          }
+        ]
+      },
+      "candidate": {
+        "p50Ms": 1421.589347,
+        "peakRssKiBMedian": 291200,
+        "bytesMedian": 57337310,
+        "samples": [
+          {
+            "ms": 1420.309908,
+            "rssKiB": 291200,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1470.704674,
+            "rssKiB": 291200,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1421.589347,
+            "rssKiB": 293120,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1675.282509,
+            "rssKiB": 291200,
+            "bytes": 57337310
+          },
+          {
+            "ms": 1420.74632,
+            "rssKiB": 291840,
+            "bytes": 57337310
+          }
+        ]
+      }
+    },
+    "nuxtui": {
+      "v015": {
+        "p50Ms": 6690.328309,
+        "peakRssKiBMedian": 707840,
+        "bytesMedian": 85713940,
+        "samples": [
+          {
+            "ms": 6690.328309,
+            "rssKiB": 708480,
+            "bytes": 85713940
+          },
+          {
+            "ms": 6651.741883,
+            "rssKiB": 707840,
+            "bytes": 85713940
+          },
+          {
+            "ms": 6489.876173,
+            "rssKiB": 707840,
+            "bytes": 85713940
+          },
+          {
+            "ms": 6739.746786,
+            "rssKiB": 707840,
+            "bytes": 85713940
+          },
+          {
+            "ms": 6787.116143,
+            "rssKiB": 707840,
+            "bytes": 85713940
+          }
+        ]
+      },
+      "candidate": {
+        "p50Ms": 6596.72192,
+        "peakRssKiBMedian": 698880,
+        "bytesMedian": 87208863,
+        "samples": [
+          {
+            "ms": 6592.528538,
+            "rssKiB": 698880,
+            "bytes": 87208863
+          },
+          {
+            "ms": 6790.822569,
+            "rssKiB": 700160,
+            "bytes": 87208863
+          },
+          {
+            "ms": 6596.72192,
+            "rssKiB": 698880,
+            "bytes": 87208863
+          },
+          {
+            "ms": 6647.941521,
+            "rssKiB": 698880,
+            "bytes": 87208863
+          },
+          {
+            "ms": 6587.506121,
+            "rssKiB": 700160,
+            "bytes": 87208863
+          }
+        ]
+      }
+    }
+  }
+}
