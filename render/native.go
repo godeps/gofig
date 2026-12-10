@@ -24,9 +24,10 @@ import (
 
 // Renderer 是加载了发行字体的原生画布渲染上下文。
 type Renderer struct {
-	mu     sync.Mutex
-	native *C.PeekRenderer
-	emoji  map[string][]byte
+	mu      sync.Mutex
+	native  *C.PeekRenderer
+	emoji   map[string][]byte
+	scratch nativeScratch
 }
 
 // NewRenderer 创建渲染上下文并加载指定字体。
@@ -128,6 +129,7 @@ func (r *Renderer) Close() {
 	C.peek_renderer_close(r.native)
 	r.native = nil
 	r.emoji = nil
+	r.scratch = nativeScratch{}
 }
 
 // PNG 渲染一帧预览。
@@ -158,7 +160,6 @@ func (r *Renderer) raster(ctx context.Context, frame Frame, format RasterFormat,
 	if err != nil {
 		return nil, err
 	}
-	draws, buffer, stops := encodeFrame(frame)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -167,6 +168,8 @@ func (r *Renderer) raster(ctx context.Context, frame Frame, format RasterFormat,
 	if r.native == nil {
 		return nil, ErrUnavailable
 	}
+	draws, buffer, stops := r.scratch.encode(frame)
+	defer r.scratch.trim()
 	var result C.PeekPNG
 	ok := C.peek_render_raster(r.native, C.uint32_t(format), C.int(sampling), C.int(frame.Width), C.int(frame.Height), C.uint32_t(frame.BackgroundARGB),
 		unsafe.SliceData(draws), C.size_t(len(draws)), (*C.uint8_t)(unsafe.Pointer(unsafe.SliceData(buffer))),
@@ -181,9 +184,35 @@ func (r *Renderer) raster(ctx context.Context, frame Frame, format RasterFormat,
 	return C.GoBytes(unsafe.Pointer(result.data), C.int(result.size)), nil
 }
 
+// nativeScratch holds only scalar C structs and encoded byte storage. The
+// renderer mutex protects it until C returns. Every call re-encodes the
+// current frame; no rendered content or source graph is cached.
+type nativeScratch struct {
+	draws  []C.PeekDraw
+	buffer []byte
+	stops  []C.PeekColorStop
+}
+
+func (s *nativeScratch) trim() {
+	// Bound retained capacity to a few MiB; unusually large frames release
+	// their scratch rather than permanently growing a long-lived renderer.
+	if cap(s.draws) > 4096 {
+		s.draws = nil
+	}
+	if cap(s.buffer) > 2<<20 {
+		s.buffer = nil
+	}
+	if cap(s.stops) > 8192 {
+		s.stops = nil
+	}
+}
 func encodeFrame(frame Frame) ([]C.PeekDraw, []byte, []C.PeekColorStop) {
+	var s nativeScratch
+	return s.encode(frame)
+}
+func (s *nativeScratch) encode(frame Frame) ([]C.PeekDraw, []byte, []C.PeekColorStop) {
 	flat, patterns := flattenNativeDraws(frame.Draws)
-	var buffer []byte
+	buffer := s.buffer[:0]
 	spans := make(map[encodedSpan]C.PeekSpan)
 	encoded := func(bytes []byte) C.PeekSpan {
 		if len(bytes) == 0 {
@@ -198,8 +227,12 @@ func encodeFrame(frame Frame) ([]C.PeekDraw, []byte, []C.PeekColorStop) {
 		spans[key] = span
 		return span
 	}
-	var stops []C.PeekColorStop
-	draws := make([]C.PeekDraw, len(flat))
+	stops := s.stops[:0]
+	if cap(s.draws) < len(flat) {
+		s.draws = make([]C.PeekDraw, len(flat))
+	}
+	draws := s.draws[:len(flat)]
+	clear(draws)
 	for i, draw := range flat {
 		item := &draws[i]
 		item.op = C.uint32_t(draw.Op)
@@ -400,6 +433,7 @@ func encodeFrame(frame Frame) ([]C.PeekDraw, []byte, []C.PeekColorStop) {
 			item.max_lines = C.int32_t(draw.MaxLines)
 		}
 	}
+	s.draws, s.buffer, s.stops = draws, buffer, stops
 	return draws, buffer, stops
 }
 
@@ -542,12 +576,13 @@ func (r *Renderer) measureParagraph(ctx context.Context, draw Draw, maxWidth flo
 	if draw.Op != Text || !validDraw(draw) || !finite(maxWidth) || maxWidth <= 0 || maxWidth > 1e6 {
 		return ParagraphMetrics{}, false
 	}
-	draws, buffer, _ := encodeFrame(Frame{Draws: []Draw{draw}})
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.native == nil || ctx.Err() != nil {
 		return ParagraphMetrics{}, false
 	}
+	draws, buffer, _ := r.scratch.encode(Frame{Draws: []Draw{draw}})
+	defer r.scratch.trim()
 	var m C.PeekTextMetrics
 	var collect C.int
 	if withLines {

@@ -82,11 +82,16 @@ func newID() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 func validHex(s string, n int) bool {
-	if len(s) != n || s != strings.ToLower(s) {
+	if len(s) != n {
 		return false
 	}
-	_, err := hex.DecodeString(s)
-	return err == nil
+	for i := range len(s) {
+		c := s[i]
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 func validID(s string) bool { return validHex(s, 32) }
 func finite(f float32) bool { return !math.IsNaN(float64(f)) && !math.IsInf(float64(f), 0) }
@@ -302,7 +307,7 @@ func checkImage(data []byte) error {
 	}
 	return nil
 }
-func (d *Document) checkNode(n Node) error {
+func checkRecord(n Node, hasCompatibility bool) error {
 	if !validID(n.ID) || len(n.Name) > 4096 || !utf8.ValidString(n.Name) || n.Order < 0 {
 		return fmt.Errorf("invalid node identity/name/order: %s", n.ID)
 	}
@@ -312,12 +317,11 @@ func (d *Document) checkNode(n Node) error {
 			return errors.New("page cannot have a parent")
 		}
 	case "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT", "FIG_RECORD":
-		if n.Type == "FIG_RECORD" && !d.HasCompatibility() {
+		if n.Type == "FIG_RECORD" && !hasCompatibility {
 			return errors.New("opaque FIG node requires compatibility data")
 		}
-		parent, ok := d.nodes[n.Parent]
-		if !ok || (!(d.HasCompatibility() && sourceRecord(n)) && !editableContainer(parent)) {
-			return fmt.Errorf("invalid container for %s", n.ID)
+		if !validID(n.Parent) {
+			return fmt.Errorf("invalid parent identity for %s", n.ID)
 		}
 	default:
 		return fmt.Errorf("unsupported node type: %s", n.Type)
@@ -348,7 +352,7 @@ func (d *Document) checkNode(n Node) error {
 		if n.Type != "RECTANGLE" || n.Fill != nil {
 			return errors.New("image requires a rectangle without solid fill")
 		}
-		if _, ok := d.assets[n.Image]; !ok || !validHex(n.Image, 64) {
+		if !validHex(n.Image, 64) {
 			return errors.New("missing image asset")
 		}
 	}
@@ -362,17 +366,42 @@ func (d *Document) checkNode(n Node) error {
 	}
 	return nil
 }
-func (d *Document) Validate(ctx context.Context) error {
-	m := d.manifest
+
+func (d *Document) checkNode(n Node) error {
+	if e := checkRecord(n, d.HasCompatibility()); e != nil {
+		return e
+	}
+	if n.Type != "PAGE" {
+		parent, ok := d.nodes[n.Parent]
+		if !ok || (!(d.HasCompatibility() && sourceRecord(n)) && !editableContainer(parent)) {
+			return fmt.Errorf("invalid container for %s", n.ID)
+		}
+	}
+	if n.Image != "" {
+		if _, ok := d.assets[n.Image]; !ok {
+			return errors.New("missing image asset")
+		}
+	}
+	return nil
+}
+
+func checkManifest(m Manifest) error {
 	if m.FormatVersion != FormatVersion || m.DataVersion != DataVersion || !validID(m.DocumentID) {
 		return errors.New("unsupported format/data version or required feature")
 	}
-	if d.HasCompatibility() {
+	if m.Compatibility != nil {
 		if !slices.Equal(m.RequiredFeatures, []string{CompatibilityFormat}) {
 			return errors.New("invalid required compatibility feature")
 		}
 	} else if len(m.RequiredFeatures) != 0 {
 		return errors.New("unsupported required feature")
+	}
+	return nil
+}
+func (d *Document) Validate(ctx context.Context) error {
+	m := d.manifest
+	if e := checkManifest(m); e != nil {
+		return e
 	}
 	if e := validateCompatibility(ctx, m.Compatibility, d.compatibilityObjects); e != nil {
 		return e
@@ -405,6 +434,8 @@ func (d *Document) Validate(ctx context.Context) error {
 		}
 	}
 	pages := 0
+	var depths map[string]uint16 // valid depth + 1; allocate only for deep trees
+	var ancestors [MaxDepth]string
 	for id, n := range d.nodes {
 		if e := ctx.Err(); e != nil {
 			return e
@@ -419,15 +450,35 @@ func (d *Document) Validate(ctx context.Context) error {
 			pages++
 		}
 		p := n.Parent
-		for depth := 0; p != ""; depth++ {
+		walked, depth := 0, 0
+		for p != "" {
 			if depth >= MaxDepth || p == id {
 				return errors.New("parent cycle or depth exceeded")
+			}
+			if cached := depths[p]; cached != 0 {
+				depth += int(cached)
+				if depth > MaxDepth {
+					return errors.New("parent cycle or depth exceeded")
+				}
+				break
 			}
 			parent, ok := d.nodes[p]
 			if !ok {
 				return errors.New("orphan node")
 			}
+			ancestors[walked] = p
+			walked++
+			depth++
 			p = parent.Parent
+		}
+		if depth >= 8 {
+			if depths == nil {
+				depths = make(map[string]uint16)
+			}
+			depths[id] = uint16(depth + 1)
+			for i := 0; i < walked; i++ {
+				depths[ancestors[i]] = uint16(depth - i)
+			}
 		}
 	}
 	if pages == 0 {
