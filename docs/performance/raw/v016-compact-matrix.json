@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "method": "5 alternating independent file-backed full Open samples, CPU pinned, GOMAXPROCS=4 GOGC=100, one warmup; compact and bounded string cache experiments",
+  "cpuAffinity": [
+    76,
+    77,
+    78,
+    79
+  ],
+  "fixtures": {
+    "material3": {
+      "openfile-v015": {
+        "p50Ms": 515.895753,
+        "rssKiBMedian": 160000,
+        "samples": [
+          {
+            "ms": 491.386745,
+            "rssKiB": 160640
+          },
+          {
+            "ms": 490.453335,
+            "rssKiB": 160640
+          },
+          {
+            "ms": 547.860702,
+            "rssKiB": 158720
+          },
+          {
+            "ms": 560.205642,
+            "rssKiB": 160000
+          },
+          {
+            "ms": 515.895753,
+            "rssKiB": 159360
+          }
+        ]
+      },
+      "openfile-compact": {
+        "p50Ms": 518.688635,
+        "rssKiBMedian": 152320,
+        "samples": [
+          {
+            "ms": 518.688635,
+            "rssKiB": 152320
+          },
+          {
+            "ms": 529.206109,
+            "rssKiB": 152320
+          },
+          {
+            "ms": 509.829104,
+            "rssKiB": 152320
+          },
+          {
+            "ms": 515.291268,
+            "rssKiB": 152960
+          },
+          {
+            "ms": 534.779099,
+            "rssKiB": 152320
+          }
+        ]
+      },
+      "openfile-intern": {
+        "p50Ms": 505.684376,
+        "rssKiBMedian": 151680,
+        "samples": [
+          {
+            "ms": 493.402391,
+            "rssKiB": 151680
+          },
+          {
+            "ms": 507.431538,
+            "rssKiB": 152320
+          },
+          {
+            "ms": 501.527811,
+            "rssKiB": 151680
+          },
+          {
+            "ms": 547.873613,
+            "rssKiB": 151680
+          },
+          {
+            "ms": 505.684376,
+            "rssKiB": 152320
+          }
+        ]
+      }
+    },
+    "nuxtui": {
+      "openfile-v015": {
+        "p50Ms": 2598.372958,
+        "rssKiBMedian": 627200,
+        "samples": [
+          {
+            "ms": 2588.775948,
+            "rssKiB": 627840
+          },
+          {
+            "ms": 2773.102613,
+            "rssKiB": 627200
+          },
+          {
+            "ms": 2569.612135,
+            "rssKiB": 625920
+          },
+          {
+            "ms": 2623.565252,
+            "rssKiB": 626560
+          },
+          {
+            "ms": 2598.372958,
+            "rssKiB": 627200
+          }
+        ]
+      },
+      "openfile-compact": {
+        "p50Ms": 2566.877477,
+        "rssKiBMedian": 600960,
+        "samples": [
+          {
+            "ms": 2883.492668,
+            "rssKiB": 601600
+          },
+          {
+            "ms": 2657.786397,
+            "rssKiB": 600960
+          },
+          {
+            "ms": 2566.877477,
+            "rssKiB": 600960
+          },
+          {
+            "ms": 2506.653371,
+            "rssKiB": 600320
+          },
+          {
+            "ms": 2561.505908,
+            "rssKiB": 600960
+          }
+        ]
+      },
+      "openfile-intern": {
+        "p50Ms": 2710.593608,
+        "rssKiBMedian": 599040,
+        "samples": [
+          {
+            "ms": 3033.250798,
+            "rssKiB": 599040
+          },
+          {
+            "ms": 2752.759649,
+            "rssKiB": 599680
+          },
+          {
+            "ms": 2710.593608,
+            "rssKiB": 598400
+          },
+          {
+            "ms": 2585.52502,
+            "rssKiB": 599680
+          },
+          {
+            "ms": 2625.257606,
+            "rssKiB": 599040
+          }
+        ]
+      }
+    }
+  }
+}

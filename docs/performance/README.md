@@ -53,6 +53,7 @@ Detailed evidence:
 - [parallel decoding and packed archive evidence](issue5-perf3.md)
 - [raw results](raw/)
 - [native format contract](../native-format.md)
+- [Go runtime tuning, PGO and measured tradeoffs](go-runtime-tuning.md)
 
 ## Reproducible workflow
 
