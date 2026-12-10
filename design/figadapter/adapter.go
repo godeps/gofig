@@ -1,0 +1,348 @@
+// Package figadapter maps the initial GoFig semantic model to FIG. The
+// capability matrix is intentionally conservative: unsupported source data is
+// reported, and loss requires an explicit opt-in.
+package figadapter
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/godeps/gofig/codec"
+	"github.com/godeps/gofig/codec/kiwi"
+	"github.com/godeps/gofig/design"
+)
+
+type Loss struct {
+	NodeID string `json:"nodeId,omitempty"`
+	Field  string `json:"field"`
+	Reason string `json:"reason"`
+}
+type Report struct {
+	resolved           map[string]string
+	SourcePreserved    bool              `json:"sourcePreserved,omitempty"`
+	EditScope          string            `json:"editScope,omitempty"`
+	SourceRecordCount  int               `json:"sourceRecordCount,omitempty"`
+	ProjectedNodeCount int               `json:"projectedNodeCount,omitempty"`
+	MappingTruncated   bool              `json:"mappingTruncated,omitempty"`
+	LossCount          int               `json:"lossCount"`
+	Truncated          bool              `json:"truncated,omitempty"`
+	Losses             []Loss            `json:"losses"`
+	IDMapping          map[string]string `json:"idMapping"`
+}
+
+var ErrLoss = errors.New("conversion cannot preserve all source fields")
+
+func (r *Report) add(id, field, reason string) {
+	r.LossCount++
+	if len(r.Losses) < 10000 {
+		r.Losses = append(r.Losses, Loss{id, field, reason})
+	} else {
+		r.Truncated = true
+	}
+}
+
+// Project creates a derived FIG model in memory. The GoFig model remains
+// authoritative and no temporary FIG file is needed.
+func Project(ctx context.Context, source *design.Document, allowLoss bool) (*codec.Document, Report, error) {
+	report := Report{Losses: []Loss{}, IDMapping: map[string]string{}}
+	if e := source.Validate(ctx); e != nil {
+		return nil, report, e
+	}
+	if source.HasCompatibility() {
+		return projectPreserving(ctx, source)
+	}
+	index := source.ChildIndex()
+	pages := index[""]
+	out, e := codec.NewDocument(ctx, pages[0].Name)
+	if e != nil {
+		return nil, report, e
+	}
+	var walk func(string, codec.ID) error
+	walk = func(parent string, target codec.ID) error {
+		for _, n := range index[parent] {
+			if e := ctx.Err(); e != nil {
+				return e
+			}
+			for key := range n.Extensions {
+				if key != "figOrigin" {
+					report.add(n.ID, "extensions."+key, "not mapped to FIG")
+				}
+			}
+			spec := codec.LayerSpec{Parent: target, Kind: n.Type, Name: n.Name, Bounds: codec.Bounds{X: n.X, Y: n.Y, Width: n.Width, Height: n.Height}, Text: n.Text, FontFamily: n.Font, FontStyle: n.FontStyle, FontSize: n.FontSize}
+			if n.Fill != nil {
+				spec.Solid = &codec.Color{R: n.Fill.R, G: n.Fill.G, B: n.Fill.B, A: n.Fill.A}
+			}
+			if n.Image != "" {
+				spec.Image, _ = source.Asset(n.Image)
+			}
+			id, e := out.AddLayer(ctx, spec)
+			if e != nil {
+				return fmt.Errorf("native node %s: %w", n.ID, e)
+			}
+			report.IDMapping[n.ID] = id.String()
+			if e = walk(n.ID, id); e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+	for i, p := range pages {
+		id := out.Pages()[0]
+		if i > 0 {
+			id, e = out.AddPage(ctx, p.Name)
+			if e != nil {
+				return nil, report, e
+			}
+		}
+		for key := range p.Extensions {
+			if key != "figOrigin" {
+				report.add(p.ID, "extensions."+key, "not mapped to FIG")
+			}
+		}
+		report.IDMapping[p.ID] = id.String()
+		if e = walk(p.ID, id); e != nil {
+			return nil, report, e
+		}
+	}
+	if len(report.Losses) > 0 && !allowLoss {
+		return nil, report, ErrLoss
+	}
+	return out, report, nil
+}
+func identity(seed string) string {
+	sum := sha256.Sum256([]byte(seed))
+	return hex.EncodeToString(sum[:16])
+}
+func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, report *Report) error {
+	basic := map[string]bool{"guid": true, "phase": true, "type": true, "name": true, "visible": true, "parentIndex": true, "size": true, "transform": true, "fontSize": true}
+	return source.VisitFields(ctx, id, func(f *kiwi.Field, raw []byte) error {
+		if basic[f.Name] {
+			return nil
+		}
+		checkRecord := func(field *kiwi.Field, raw []byte, allowed map[string]bool) error {
+			def := field.RecordDefinition()
+			if def == nil {
+				return errors.New("expected record")
+			}
+			return def.Visit(ctx, raw, func(sub *kiwi.Field, _ []byte) error {
+				if !allowed[sub.Name] {
+					report.add(id.String(), f.Name+"."+sub.Name, "unmapped nested field")
+				}
+				return nil
+			})
+		}
+		switch f.Name {
+		case "textData":
+			return checkRecord(f, raw, map[string]bool{"characters": true})
+		case "fontName":
+			return checkRecord(f, raw, map[string]bool{"family": true, "style": true, "postscript": true})
+		case "fillPaints":
+			return f.VisitRecords(ctx, raw, func(def *kiwi.Definition, data []byte) error {
+				return def.Visit(ctx, data, func(sub *kiwi.Field, b []byte) error {
+					switch sub.Name {
+					case "type", "opacity", "visible", "imageScaleMode", "originalImageWidth", "originalImageHeight":
+					case "color":
+						return checkRecord(sub, b, map[string]bool{"r": true, "g": true, "b": true, "a": true})
+					case "image":
+						return checkRecord(sub, b, map[string]bool{"hash": true})
+					default:
+						report.add(id.String(), "fillPaints."+sub.Name, "unmapped paint field")
+					}
+					return nil
+				})
+			})
+		default:
+			report.add(id.String(), f.Name, "unmapped FIG field")
+		}
+		return nil
+	})
+}
+
+// Import converts the independently editable subset. Unsupported records are
+// rejected by default; explicit lossy conversion reports all observed omissions.
+func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, allowLoss bool) (*design.Document, Report, error) {
+	report := Report{Losses: []Loss{}, IDMapping: map[string]string{}}
+	if len(sourceSHA256) != 64 {
+		return nil, report, errors.New("source fingerprint required")
+	}
+	inv, e := source.Inventory(ctx)
+	if e != nil {
+		return nil, report, e
+	}
+	if !inv.KnownSchema {
+		report.add("", "schema", "unverified external Kiwi schema: full provenance not implemented")
+	}
+	if inv.Kind != codec.Design {
+		report.add("", "canvasKind", "FigJam not supported by native v1")
+	}
+	if inv.Records != inv.Nodes {
+		report.add("", "sourceRecords", "non-live source records not retained")
+	}
+	if inv.Blobs > 0 {
+		report.add("", "blobs", "opaque/vector source blobs not retained")
+	}
+	if inv.ExtraChunks > 0 {
+		report.add("", "extraChunks", "extra canvas chunks not retained")
+	}
+	for _, f := range inv.TopFields {
+		switch f {
+		case "type", "sessionID", "ackID", "nodeChanges", "blobs":
+		default:
+			report.add("", "message."+f, "unmapped document field")
+		}
+	}
+	for _, name := range inv.ArchiveMembers {
+		if !strings.HasPrefix(name, "images/") {
+			report.add("", "archive."+name, "unmapped archive member")
+		}
+	}
+	if root, ok := source.Node(source.Root()); ok {
+		if e = allowedFields(ctx, source, root.ID, &report); e != nil {
+			return nil, report, e
+		}
+	}
+	var nodes []design.Node
+	assets := map[string][]byte{}
+	usedImages := map[string]bool{}
+	var walk func(codec.ID, string, int64) error
+	walk = func(id codec.ID, parent string, order int64) error {
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		n, ok := source.Node(id)
+		if !ok {
+			return errors.New("missing FIG layer")
+		}
+		kind := n.Kind
+		if kind == "CANVAS" {
+			kind = "PAGE"
+			if n.Internal {
+				report.add(id.String(), "internalOnly", "internal page not retained")
+				return nil
+			}
+		}
+		switch kind {
+		case "PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT":
+		default:
+			report.add(id.String(), "type", "unsupported node/subtree: "+kind)
+			return nil
+		}
+		if e := allowedFields(ctx, source, id, &report); e != nil {
+			return e
+		}
+		key := identity(sourceSHA256 + ":" + id.String())
+		report.IDMapping[id.String()] = key
+		target := design.Node{ID: key, Parent: parent, Order: order, Type: kind, Name: n.Name}
+		origin, e := json.Marshal(map[string]string{"sourceSha256": sourceSHA256, "id": id.String()}, json.Deterministic(true))
+		if e != nil {
+			return e
+		}
+		target.Extensions = map[string]jsontext.Value{"figOrigin": origin}
+		if kind != "PAGE" {
+			target.X, target.Y, target.Width, target.Height = n.Transform[2], n.Transform[5], n.Width, n.Height
+			if n.Transform[0] != 1 || n.Transform[1] != 0 || n.Transform[3] != 0 || n.Transform[4] != 1 {
+				report.add(id.String(), "transform", "rotation/scale/skew not mapped")
+			}
+			if !n.Visible {
+				report.add(id.String(), "visible", "hidden state not mapped")
+			}
+			if n.Opacity != 1 {
+				report.add(id.String(), "opacity", "layer opacity not mapped")
+			}
+			if n.Locked || n.IsMask || n.ClipsContent || n.Stack.Direction != "" || n.HasSymbol || n.ComponentSet {
+				report.add(id.String(), "nodeSemantics", "lock/mask/clip/layout/component semantics not mapped")
+			}
+			if kind == "TEXT" {
+				target.Text, target.Font, target.FontStyle, target.FontSize = n.Text, n.FontFamily, n.FontStyle, n.FontSize
+				if n.FontPostScript != "" {
+					report.add(id.String(), "fontName.postscript", "specific face mapping not preserved")
+				}
+				if target.Font == "" || target.FontStyle == "" || target.FontSize <= 0 {
+					report.add(id.String(), "font", "invalid or missing source font")
+					target.Font = "Noto Sans SC"
+					target.FontStyle = "Regular"
+					target.FontSize = 16
+				}
+			}
+			fills, e := source.Fills(ctx, id)
+			if e != nil {
+				return e
+			}
+			strokes, e := source.Strokes(ctx, id)
+			if e != nil {
+				return e
+			}
+			if len(strokes) > 0 {
+				report.add(id.String(), "strokes", "strokes not mapped")
+			}
+			if len(fills) > 1 {
+				report.add(id.String(), "fills", "multiple fills not mapped")
+			}
+			if len(fills) == 1 {
+				p := fills[0]
+				if !p.Visible || p.Bound || p.ColorBinding != nil || p.OtherBinding || p.Gradient != nil || p.BlendMode != "NORMAL" && p.BlendMode != "" {
+					report.add(id.String(), "fill", "complex fill not mapped")
+				}
+				if p.Visible && p.Kind == "SOLID" {
+					target.Fill = &design.Color{R: p.Color.R, G: p.Color.G, B: p.Color.B, A: p.Color.A * p.Opacity}
+				} else if p.Visible && p.Kind == "IMAGE" && kind == "RECTANGLE" && p.ImageMode == "FILL" && p.ImageTransform == nil && p.ImageRotation == 0 && p.ImageScale == 0 && p.Opacity == 1 && !p.ImageColorManaged && p.ImageAdjustments == (codec.ImageAdjustments{}) {
+					data, e := source.Image(ctx, p.ImageHash)
+					if e != nil {
+						return e
+					}
+					h := sha256.Sum256(data)
+					target.Image = hex.EncodeToString(h[:])
+					assets[target.Image] = data
+					usedImages["images/"+p.ImageHash] = true
+				} else {
+					report.add(id.String(), "fill", "unsupported fill or sampling")
+				}
+			}
+		}
+		nodes = append(nodes, target)
+		for i, child := range n.Children {
+			if kind != "PAGE" && kind != "FRAME" && kind != "GROUP" {
+				report.add(child.String(), "parent", "unsupported shape child")
+				continue
+			}
+			if e := walk(child, key, int64(i)); e != nil {
+				return e
+			}
+		}
+		return nil
+	}
+	for i, id := range source.Pages() {
+		if e = walk(id, "", int64(i)); e != nil {
+			return nil, report, e
+		}
+	}
+	if len(report.IDMapping)+1 != inv.Nodes {
+		report.add("", "nodeCoverage", "source records not represented in the native tree")
+	}
+	for _, name := range inv.ArchiveMembers {
+		if strings.HasPrefix(name, "images/") && !usedImages[name] {
+			report.add("", "archive."+name, "unreferenced or unsupported image not retained")
+		}
+	}
+	if len(report.Losses) > 0 && !allowLoss {
+		return nil, report, ErrLoss
+	}
+	result, e := design.FromRecords(ctx, identity(sourceSHA256), nodes, assets)
+	return result, report, e
+}
+
+// ResolveNativeID returns the full projection mapping, even when the public report is bounded.
+func (r Report) ResolveNativeID(id string) (string, bool) {
+	if r.resolved != nil {
+		v, ok := r.resolved[id]
+		return v, ok
+	}
+	v, ok := r.IDMapping[id]
+	return v, ok
+}

@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GoFig v1 editable node",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "type",
+    "name",
+    "order",
+    "x",
+    "y",
+    "width",
+    "height"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "parent": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "type": {
+      "enum": [
+        "PAGE",
+        "FRAME",
+        "GROUP",
+        "RECTANGLE",
+        "ELLIPSE",
+        "TEXT",
+        "FIG_RECORD"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "order": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    },
+    "width": {
+      "type": "number",
+      "minimum": 0
+    },
+    "height": {
+      "type": "number",
+      "minimum": 0
+    },
+    "text": {
+      "type": "string",
+      "maxLength": 1048576
+    },
+    "font": {
+      "type": "string"
+    },
+    "fontStyle": {
+      "type": "string"
+    },
+    "fontSize": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2048
+    },
+    "fill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "r",
+        "g",
+        "b",
+        "a"
+      ],
+      "properties": {
+        "r": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "g": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "b": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "a": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "extensions": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TEXT"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "font",
+          "fontStyle",
+          "fontSize"
+        ],
+        "properties": {
+          "fontSize": {
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "PAGE"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "parent"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "parent"
+        ]
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "image"
+        ]
+      },
+      "then": {
+        "properties": {
+          "type": {
+            "const": "RECTANGLE"
+          }
+        },
+        "not": {
+          "required": [
+            "fill"
+          ]
+        }
+      }
+    }
+  ]
+}

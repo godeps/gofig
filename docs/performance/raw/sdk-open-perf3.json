@@ -1,0 +1,1082 @@
+{
+  "schemaVersion": 1,
+  "method": "Complete SDK Open, identical fixture inputs; alternating independently launched test binaries, 1x benchmark per launch, two warmups. RSS is process peak including fixture read and Go runtime.",
+  "environment": {
+    "platform": "Linux-6.8.0-149-generic-x86_64-with-glibc2.39",
+    "cpuAffinity": [
+      76,
+      77,
+      78,
+      79
+    ],
+    "GOMAXPROCS": 4
+  },
+  "versions": {
+    "baseline": {
+      "commit": "09428f1",
+      "sha256": "2304dbb9b48746772bd8e997b4a388a5fc527cc3d1093a9fb5b48e6d360f12c6"
+    },
+    "candidate": {
+      "commit": "19cdf62",
+      "sha256": "68bc51e0dee259f40dc4b5f7d431f4630dcc6febf23ffa1bb59d6dc282f4058a"
+    }
+  },
+  "fixtures": {
+    "slots": {
+      "bytes": 45710,
+      "sha256": "5d3c0855b44db5552c8ac801225062b5f4d88bed08fc7e1a72b829cbb00b29a6",
+      "versions": {
+        "baseline": {
+          "samples": [
+            {
+              "ns": 8210152,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 6651213,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 8287032,
+              "allocatedBytes": 1544872,
+              "allocations": 10257,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 5366690,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 8416729,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 7873941,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 8102721,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4698643,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4682559,
+              "allocatedBytes": 1544872,
+              "allocations": 10257,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4782659,
+              "allocatedBytes": 1545048,
+              "allocations": 10259,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 4983687,
+              "allocatedBytes": 1544872,
+              "allocations": 10257,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 4916434,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 4844571,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4892688,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 4598296,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 5276614,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 8960
+            },
+            {
+              "ns": 4620053,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4924658,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7040
+            },
+            {
+              "ns": 4730550,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 4688847,
+              "allocatedBytes": 1544888,
+              "allocations": 10258,
+              "peakRssKiB": 7680
+            }
+          ],
+          "p50Ms": 4.920546,
+          "p95Ms": 8.287032,
+          "allocatedBytesMedian": 1544888.0,
+          "allocationsMedian": 10258.0,
+          "peakRssKiBMedian": 7680.0
+        },
+        "candidate": {
+          "samples": [
+            {
+              "ns": 4997578,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4785396,
+              "allocatedBytes": 1411400,
+              "allocations": 9435,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 8702641,
+              "allocatedBytes": 1411400,
+              "allocations": 9435,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 8467989,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4709541,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 4764686,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 5535948,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4467335,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4764325,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4746153,
+              "allocatedBytes": 1411240,
+              "allocations": 9434,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4763960,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4665371,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7040
+            },
+            {
+              "ns": 4682635,
+              "allocatedBytes": 1411240,
+              "allocations": 9434,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4791840,
+              "allocatedBytes": 1411400,
+              "allocations": 9435,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4721809,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7040
+            },
+            {
+              "ns": 4474861,
+              "allocatedBytes": 1411240,
+              "allocations": 9434,
+              "peakRssKiB": 8320
+            },
+            {
+              "ns": 5113941,
+              "allocatedBytes": 1411400,
+              "allocations": 9435,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 4673912,
+              "allocatedBytes": 1411240,
+              "allocations": 9434,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 5250943,
+              "allocatedBytes": 1411240,
+              "allocations": 9434,
+              "peakRssKiB": 7680
+            },
+            {
+              "ns": 5051848,
+              "allocatedBytes": 1411224,
+              "allocations": 9433,
+              "peakRssKiB": 7680
+            }
+          ],
+          "p50Ms": 4.7645055,
+          "p95Ms": 8.467989,
+          "allocatedBytesMedian": 1411224.0,
+          "allocationsMedian": 9433.0,
+          "peakRssKiBMedian": 7680.0
+        }
+      }
+    },
+    "gold-preview": {
+      "bytes": 550091,
+      "sha256": "8e54efe5f1e11a1bf3cce669a4de8e3fa42047f4325472da2d8cd3b152c2da33",
+      "versions": {
+        "baseline": {
+          "samples": [
+            {
+              "ns": 87543324,
+              "allocatedBytes": 20930192,
+              "allocations": 109778,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 82898019,
+              "allocatedBytes": 20966896,
+              "allocations": 109779,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 84476047,
+              "allocatedBytes": 20903840,
+              "allocations": 109785,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 86078127,
+              "allocatedBytes": 20892960,
+              "allocations": 109770,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 90652284,
+              "allocatedBytes": 20935288,
+              "allocations": 109782,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 85089701,
+              "allocatedBytes": 20930176,
+              "allocations": 109777,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 93041114,
+              "allocatedBytes": 20893312,
+              "allocations": 109774,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 139315860,
+              "allocatedBytes": 21021712,
+              "allocations": 109786,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 85147989,
+              "allocatedBytes": 20935448,
+              "allocations": 109784,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 88941566,
+              "allocatedBytes": 20940736,
+              "allocations": 109789,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 88171104,
+              "allocatedBytes": 21021600,
+              "allocations": 109785,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 90319423,
+              "allocatedBytes": 20935416,
+              "allocations": 109783,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 84891569,
+              "allocatedBytes": 20967232,
+              "allocations": 109783,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 103486500,
+              "allocatedBytes": 20984672,
+              "allocations": 109781,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 85844875,
+              "allocatedBytes": 20917672,
+              "allocations": 109782,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 96881474,
+              "allocatedBytes": 20875408,
+              "allocations": 109771,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 91347218,
+              "allocatedBytes": 20892960,
+              "allocations": 109770,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 88575005,
+              "allocatedBytes": 20984816,
+              "allocations": 109781,
+              "peakRssKiB": 21760
+            },
+            {
+              "ns": 90840190,
+              "allocatedBytes": 20912480,
+              "allocations": 109777,
+              "peakRssKiB": 22400
+            },
+            {
+              "ns": 90634545,
+              "allocatedBytes": 20984672,
+              "allocations": 109781,
+              "peakRssKiB": 22400
+            }
+          ],
+          "p50Ms": 88.7582855,
+          "p95Ms": 103.4865,
+          "allocatedBytesMedian": 20935352.0,
+          "allocationsMedian": 109781.0,
+          "peakRssKiBMedian": 22080.0
+        },
+        "candidate": {
+          "samples": [
+            {
+              "ns": 55799882,
+              "allocatedBytes": 12164128,
+              "allocations": 28001,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 56293424,
+              "allocatedBytes": 12132536,
+              "allocations": 28004,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 55952507,
+              "allocatedBytes": 12127216,
+              "allocations": 27998,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 56406587,
+              "allocatedBytes": 12127216,
+              "allocations": 27998,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 85382277,
+              "allocatedBytes": 12164144,
+              "allocations": 28002,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 55684646,
+              "allocatedBytes": 12132696,
+              "allocations": 28005,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 72131987,
+              "allocatedBytes": 12090368,
+              "allocations": 27993,
+              "peakRssKiB": 19200
+            },
+            {
+              "ns": 60381419,
+              "allocatedBytes": 12127216,
+              "allocations": 27998,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 61081975,
+              "allocatedBytes": 12132536,
+              "allocations": 28004,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 66291837,
+              "allocatedBytes": 12132536,
+              "allocations": 28004,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 58704288,
+              "allocatedBytes": 12169448,
+              "allocations": 28007,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 58150385,
+              "allocatedBytes": 12127216,
+              "allocations": 27998,
+              "peakRssKiB": 19200
+            },
+            {
+              "ns": 58962963,
+              "allocatedBytes": 12164288,
+              "allocations": 28002,
+              "peakRssKiB": 18560
+            },
+            {
+              "ns": 58707841,
+              "allocatedBytes": 12164144,
+              "allocations": 28002,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 58375191,
+              "allocatedBytes": 12090208,
+              "allocations": 27992,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 89502004,
+              "allocatedBytes": 12132696,
+              "allocations": 28005,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 55036124,
+              "allocatedBytes": 12127376,
+              "allocations": 27999,
+              "peakRssKiB": 17920
+            },
+            {
+              "ns": 56692130,
+              "allocatedBytes": 12164144,
+              "allocations": 28002,
+              "peakRssKiB": 19200
+            },
+            {
+              "ns": 58633782,
+              "allocatedBytes": 12127216,
+              "allocations": 27998,
+              "peakRssKiB": 19200
+            },
+            {
+              "ns": 55413837,
+              "allocatedBytes": 12127216,
+              "allocations": 27998,
+              "peakRssKiB": 18560
+            }
+          ],
+          "p50Ms": 58.5044865,
+          "p95Ms": 85.382277,
+          "allocatedBytesMedian": 12132536.0,
+          "allocationsMedian": 28001.5,
+          "peakRssKiBMedian": 18560.0
+        }
+      }
+    },
+    "material3": {
+      "bytes": 57312586,
+      "sha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+      "versions": {
+        "baseline": {
+          "samples": [
+            {
+              "ns": 1432907471,
+              "allocatedBytes": 277872848,
+              "allocations": 2603725,
+              "peakRssKiB": 257280
+            },
+            {
+              "ns": 1432458217,
+              "allocatedBytes": 277867320,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1472948819,
+              "allocatedBytes": 277872688,
+              "allocations": 2603724,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1427349331,
+              "allocatedBytes": 277867368,
+              "allocations": 2603718,
+              "peakRssKiB": 255360
+            },
+            {
+              "ns": 1391443358,
+              "allocatedBytes": 277867336,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1421233467,
+              "allocatedBytes": 277867352,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1430750082,
+              "allocatedBytes": 277867336,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1458690838,
+              "allocatedBytes": 277867336,
+              "allocations": 2603717,
+              "peakRssKiB": 257920
+            },
+            {
+              "ns": 1476224505,
+              "allocatedBytes": 277872656,
+              "allocations": 2603723,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1401511076,
+              "allocatedBytes": 277867496,
+              "allocations": 2603719,
+              "peakRssKiB": 258560
+            },
+            {
+              "ns": 1388009144,
+              "allocatedBytes": 277867336,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1390368737,
+              "allocatedBytes": 277867336,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1468000469,
+              "allocatedBytes": 277867336,
+              "allocations": 2603717,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1549234740,
+              "allocatedBytes": 277867480,
+              "allocations": 2603719,
+              "peakRssKiB": 256000
+            },
+            {
+              "ns": 1363582267,
+              "allocatedBytes": 277867352,
+              "allocations": 2603718,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1560463617,
+              "allocatedBytes": 277872816,
+              "allocations": 2603725,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1424106189,
+              "allocatedBytes": 277867352,
+              "allocations": 2603718,
+              "peakRssKiB": 256000
+            },
+            {
+              "ns": 1424891016,
+              "allocatedBytes": 277872752,
+              "allocations": 2603724,
+              "peakRssKiB": 256640
+            },
+            {
+              "ns": 1449174249,
+              "allocatedBytes": 277872672,
+              "allocations": 2603723,
+              "peakRssKiB": 256000
+            },
+            {
+              "ns": 1362539015,
+              "allocatedBytes": 277867448,
+              "allocations": 2603718,
+              "peakRssKiB": 256640
+            }
+          ],
+          "p50Ms": 1429.0497065,
+          "p95Ms": 1549.23474,
+          "allocatedBytesMedian": 277867360.0,
+          "allocationsMedian": 2603718.0,
+          "peakRssKiBMedian": 256640.0
+        },
+        "candidate": {
+          "samples": [
+            {
+              "ns": 464829973,
+              "allocatedBytes": 164808056,
+              "allocations": 360391,
+              "peakRssKiB": 218240
+            },
+            {
+              "ns": 488080089,
+              "allocatedBytes": 164802432,
+              "allocations": 360384,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 502064679,
+              "allocatedBytes": 164802000,
+              "allocations": 360380,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 521765823,
+              "allocatedBytes": 164802064,
+              "allocations": 360379,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 501401953,
+              "allocatedBytes": 164802304,
+              "allocations": 360382,
+              "peakRssKiB": 218880
+            },
+            {
+              "ns": 545374492,
+              "allocatedBytes": 164802464,
+              "allocations": 360384,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 508633059,
+              "allocatedBytes": 164802320,
+              "allocations": 360383,
+              "peakRssKiB": 218880
+            },
+            {
+              "ns": 477637598,
+              "allocatedBytes": 164802320,
+              "allocations": 360381,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 571686542,
+              "allocatedBytes": 164813136,
+              "allocations": 360396,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 516182971,
+              "allocatedBytes": 164802496,
+              "allocations": 360384,
+              "peakRssKiB": 220800
+            },
+            {
+              "ns": 524465400,
+              "allocatedBytes": 164807544,
+              "allocations": 360389,
+              "peakRssKiB": 220800
+            },
+            {
+              "ns": 479933187,
+              "allocatedBytes": 164802112,
+              "allocations": 360381,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 494005636,
+              "allocatedBytes": 164802080,
+              "allocations": 360381,
+              "peakRssKiB": 220160
+            },
+            {
+              "ns": 535260554,
+              "allocatedBytes": 164802048,
+              "allocations": 360380,
+              "peakRssKiB": 219520
+            },
+            {
+              "ns": 496315042,
+              "allocatedBytes": 164802144,
+              "allocations": 360382,
+              "peakRssKiB": 220160
+            },
+            {
+              "ns": 489602059,
+              "allocatedBytes": 164812608,
+              "allocations": 360392,
+              "peakRssKiB": 218240
+            },
+            {
+              "ns": 551619078,
+              "allocatedBytes": 164802256,
+              "allocations": 360381,
+              "peakRssKiB": 220160
+            },
+            {
+              "ns": 576257722,
+              "allocatedBytes": 164802288,
+              "allocations": 360382,
+              "peakRssKiB": 218240
+            },
+            {
+              "ns": 527829309,
+              "allocatedBytes": 164802304,
+              "allocations": 360381,
+              "peakRssKiB": 220160
+            },
+            {
+              "ns": 493017895,
+              "allocatedBytes": 164802624,
+              "allocations": 360385,
+              "peakRssKiB": 220160
+            }
+          ],
+          "p50Ms": 505.348869,
+          "p95Ms": 571.686542,
+          "allocatedBytesMedian": 164802312.0,
+          "allocationsMedian": 360382.0,
+          "peakRssKiBMedian": 219520.0
+        }
+      }
+    },
+    "nuxtui": {
+      "bytes": 85671218,
+      "sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+      "versions": {
+        "baseline": {
+          "samples": [
+            {
+              "ns": 6583310009,
+              "allocatedBytes": 1174789176,
+              "allocations": 9758445,
+              "peakRssKiB": 885120
+            },
+            {
+              "ns": 6762727874,
+              "allocatedBytes": 1174794416,
+              "allocations": 9758451,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6539509918,
+              "allocatedBytes": 1174789096,
+              "allocations": 9758444,
+              "peakRssKiB": 886400
+            },
+            {
+              "ns": 6707647029,
+              "allocatedBytes": 1174789240,
+              "allocations": 9758445,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6796390402,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758444,
+              "peakRssKiB": 885120
+            },
+            {
+              "ns": 6553348913,
+              "allocatedBytes": 1174789192,
+              "allocations": 9758445,
+              "peakRssKiB": 885760
+            },
+            {
+              "ns": 6721865363,
+              "allocatedBytes": 1174789064,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6616226812,
+              "allocatedBytes": 1174789064,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6643580305,
+              "allocatedBytes": 1174794416,
+              "allocations": 9758451,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6698236912,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6574196830,
+              "allocatedBytes": 1174789064,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6545676172,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758445,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6820522633,
+              "allocatedBytes": 1174789192,
+              "allocations": 9758445,
+              "peakRssKiB": 885760
+            },
+            {
+              "ns": 6543741076,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6640138452,
+              "allocatedBytes": 1174789240,
+              "allocations": 9758445,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6460882667,
+              "allocatedBytes": 1174794400,
+              "allocations": 9758451,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6555060819,
+              "allocatedBytes": 1174794416,
+              "allocations": 9758451,
+              "peakRssKiB": 885120
+            },
+            {
+              "ns": 6643067568,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758445,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6539488815,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            },
+            {
+              "ns": 6424173330,
+              "allocatedBytes": 1174789080,
+              "allocations": 9758444,
+              "peakRssKiB": 884480
+            }
+          ],
+          "p50Ms": 6599.7684105,
+          "p95Ms": 6796.390402,
+          "allocatedBytesMedian": 1174789088.0,
+          "allocationsMedian": 9758445.0,
+          "peakRssKiBMedian": 884480.0
+        },
+        "candidate": {
+          "samples": [
+            {
+              "ns": 2453295338,
+              "allocatedBytes": 660955288,
+              "allocations": 1418500,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2562919411,
+              "allocatedBytes": 660960720,
+              "allocations": 1418508,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2505470053,
+              "allocatedBytes": 660960848,
+              "allocations": 1418510,
+              "peakRssKiB": 719360
+            },
+            {
+              "ns": 2583593087,
+              "allocatedBytes": 660966120,
+              "allocations": 1418515,
+              "peakRssKiB": 719360
+            },
+            {
+              "ns": 2607528976,
+              "allocatedBytes": 660955272,
+              "allocations": 1418501,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2580317601,
+              "allocatedBytes": 660960368,
+              "allocations": 1418507,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2637651701,
+              "allocatedBytes": 660955256,
+              "allocations": 1418500,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2683446616,
+              "allocatedBytes": 660954968,
+              "allocations": 1418498,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2624265892,
+              "allocatedBytes": 660955128,
+              "allocations": 1418500,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2616571765,
+              "allocatedBytes": 660955288,
+              "allocations": 1418501,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2576460939,
+              "allocatedBytes": 660955208,
+              "allocations": 1418502,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2569692060,
+              "allocatedBytes": 660955160,
+              "allocations": 1418500,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2618173234,
+              "allocatedBytes": 660955176,
+              "allocations": 1418501,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2621758846,
+              "allocatedBytes": 660955448,
+              "allocations": 1418502,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2556462237,
+              "allocatedBytes": 660955064,
+              "allocations": 1418500,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2578567194,
+              "allocatedBytes": 660955000,
+              "allocations": 1418499,
+              "peakRssKiB": 719360
+            },
+            {
+              "ns": 2548121314,
+              "allocatedBytes": 660954840,
+              "allocations": 1418499,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2560672715,
+              "allocatedBytes": 660955048,
+              "allocations": 1418500,
+              "peakRssKiB": 718720
+            },
+            {
+              "ns": 2491007403,
+              "allocatedBytes": 660954936,
+              "allocations": 1418500,
+              "peakRssKiB": 718080
+            },
+            {
+              "ns": 2460549162,
+              "allocatedBytes": 660955320,
+              "allocations": 1418501,
+              "peakRssKiB": 718720
+            }
+          ],
+          "p50Ms": 2577.5140665,
+          "p95Ms": 2637.651701,
+          "allocatedBytesMedian": 660955232.0,
+          "allocationsMedian": 1418500.5,
+          "peakRssKiBMedian": 718720.0
+        }
+      }
+    }
+  }
+}

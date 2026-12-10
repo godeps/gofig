@@ -105,7 +105,13 @@ func writeCanvas(output io.Writer, canvas *Canvas) error {
 		len(canvas.schemaDeflated) == 0 || len(canvas.Data) == 0 || len(canvas.Data) > maxDataBytes {
 		return errors.New("画布数据不完整或大小超限")
 	}
-	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithSingleSegment(true))
+	level := zstd.SpeedDefault
+	// Small and medium documents are latency-sensitive. Preserve the complete
+	// encoded canvas and checksums; only the compression search strategy changes.
+	if len(canvas.Data) <= 16<<20 {
+		level = zstd.SpeedFastest
+	}
+	encoder, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1), zstd.WithSingleSegment(true), zstd.WithEncoderLevel(level))
 	if err != nil {
 		return err
 	}

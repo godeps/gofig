@@ -139,13 +139,22 @@ type Document struct {
 	generatedAppearance map[ID]map[uint32]map[string]any // 会话属性不写入 FIG 源记录。
 }
 
+// Compile fast field dispatch only when the decoded canvas is large enough
+// to amortize the fixed schema preparation cost.
+func decodeCanvasSchema(ctx context.Context, canvas *Canvas) (*kiwi.Schema, error) {
+	if len(canvas.Data) >= 1<<20 {
+		return kiwi.DecodeIndexedSchema(ctx, canvas.Schema)
+	}
+	return kiwi.DecodeSchema(ctx, canvas.Schema)
+}
+
 // OpenDocument 加载文档目录、图层索引及常见属性。
 func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 	canvas, err := archive.ReadCanvas(ctx)
 	if err != nil {
 		return nil, err
 	}
-	schema, err := kiwi.DecodeSchema(ctx, canvas.Schema)
+	schema, err := decodeCanvasSchema(ctx, canvas)
 	if err != nil {
 		return nil, err
 	}
@@ -154,11 +163,10 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 		return nil, err
 	}
 	doc := &Document{archive: archive, canvas: canvas, message: message, nodes: make(map[ID]*Node)}
-	err = message.ScanRecordArray(ctx, canvas.Data, "nodeChanges", func(def *kiwi.Definition, raw []byte, fields []kiwi.EncodedField) error {
-		doc.node = def
+	var decoder *nodeDecoder
+	commit := func(raw []byte, node *Node, removed bool, err error) error {
 		index := len(doc.records)
 		doc.records = append(doc.records, raw)
-		node, removed, err := readNode(ctx, fields)
 		if err != nil || node == nil {
 			return err
 		}
@@ -178,6 +186,25 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 			doc.connectorIDs = append(doc.connectorIDs, node.ID)
 		}
 		return nil
+	}
+	defer func() {
+		if decoder != nil {
+			decoder.close()
+		}
+	}()
+	err = message.ScanRecordArrayWithCount(ctx, canvas.Data, "nodeChanges", func(count uint32) {
+		hint := min(int(count), max(65536, len(canvas.Data)/64))
+		doc.records = make([][]byte, 0, hint)
+		doc.order = make([]ID, 0, hint)
+		doc.nodes = make(map[ID]*Node, hint)
+		decoder = newNodeDecoder(ctx, count, commit)
+	}, func(def *kiwi.Definition, raw []byte, fields []kiwi.EncodedField) error {
+		doc.node = def
+		if decoder != nil {
+			return decoder.enqueue(raw, fields)
+		}
+		node, removed, err := readNode(ctx, fields)
+		return commit(raw, node, removed, err)
 	}, func(field *kiwi.Field, raw []byte) error {
 		if field.Name != "blobs" {
 			return nil
@@ -207,6 +234,11 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	if decoder != nil {
+		if err := decoder.finish(); err != nil {
+			return nil, err
+		}
 	}
 	doc.sourceBlobCount = len(doc.blobs)
 	if err := doc.linkHierarchy(ctx); err != nil {
@@ -256,6 +288,9 @@ func (d *Document) VisitFields(ctx context.Context, id ID, visit func(*kiwi.Fiel
 	}
 	return d.node.Visit(ctx, d.records[node.recordIndex], visit)
 }
+
+// HasNode tests source node membership without copying its summary.
+func (d *Document) HasNode(id ID) bool { return d.nodes[id] != nil }
 
 // Node 返回指定记录的概要副本。
 func (d *Document) Node(id ID) (Node, bool) {
@@ -365,12 +400,10 @@ func (d *Document) linkHierarchy(ctx context.Context) error {
 }
 
 func (d *Document) validateParents(ctx context.Context) error {
-	type ancestry struct {
-		depth int
-		done  bool
-	}
-	checked := make(map[ID]ancestry, len(d.nodes))
-	var path []ID
+	// Every live node has a unique source record index. Use a compact state
+	// array rather than a second large hash map during hierarchy verification.
+	checked := make([]uint16, len(d.records))
+	path := make([]*Node, 0, 32)
 	for _, id := range d.order {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -378,15 +411,20 @@ func (d *Document) validateParents(ctx context.Context) error {
 		path = path[:0]
 		depth := 0
 		for current := d.nodes[id]; current != nil; current = d.nodes[current.Parent] {
-			if known, visited := checked[current.ID]; visited {
-				if !known.done {
+			i := current.recordIndex
+			if i < 0 || i >= len(checked) {
+				return errors.New("FIG source record index out of range")
+			}
+			state := checked[i]
+			if state != 0 {
+				if state == 1 {
 					return fmt.Errorf("FIG 父级关系出现循环: %s", current.ID)
 				}
-				depth = known.depth
+				depth = int(state) - 1
 				break
 			}
-			checked[current.ID] = ancestry{}
-			path = append(path, current.ID)
+			checked[i] = 1
+			path = append(path, current)
 			if len(path) > 256 {
 				return errors.New("FIG 图层嵌套超过 256 层")
 			}
@@ -394,12 +432,12 @@ func (d *Document) validateParents(ctx context.Context) error {
 				break
 			}
 		}
-		for _, id := range slices.Backward(path) {
+		for _, node := range slices.Backward(path) {
 			depth++
 			if depth > 256 {
 				return errors.New("FIG 图层嵌套超过 256 层")
 			}
-			checked[id] = ancestry{depth: depth, done: true}
+			checked[node.recordIndex] = uint16(depth + 1)
 		}
 	}
 	return nil
