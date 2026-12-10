@@ -30,6 +30,13 @@ type EncodedField struct {
 // fields 的存储会在下一次回调复用；记录与字段字节来自不可变输入。
 func (d *Definition) ScanRecordArray(ctx context.Context, data []byte, name string,
 	visit func(*Definition, []byte, []EncodedField) error, other func(*Field, []byte) error) error {
+	return d.ScanRecordArrayWithCount(ctx, data, name, nil, visit, other)
+}
+
+// ScanRecordArrayWithCount supplies a validated count hint before scanning.
+// Consumers should keep allocation hints bounded, since records can still be malformed.
+func (d *Definition) ScanRecordArrayWithCount(ctx context.Context, data []byte, name string,
+	reserve func(uint32), visit func(*Definition, []byte, []EncodedField) error, other func(*Field, []byte) error) error {
 	target := d.byName[name]
 	if d.kind != kindMessage || target == nil || !target.array || target.child == nil || target.child.kind == kindEnum {
 		return fmt.Errorf("Kiwi %s 没有记录数组 %q", d.name, name)
@@ -66,6 +73,11 @@ func (d *Definition) ScanRecordArray(ctx context.Context, data []byte, name stri
 		count, err := r.count(field.maxArrayItems())
 		if err != nil {
 			return err
+		}
+		if reserve != nil {
+			// A message record contains at least its terminating tag. For other
+			// record kinds the hint is conservatively capped by remaining bytes.
+			reserve(min(count, uint32(min(len(data)-r.offset, int(MaxNodeRecords)))))
 		}
 		if err := r.scanRecords(field.child, count, visit); err != nil {
 			return err
@@ -161,6 +173,12 @@ func (r *cursor) skip(field *Field, depth int) error {
 	}
 	count, err := r.count(field.maxArrayItems())
 	if err != nil {
+		return err
+	}
+	if field.typ == typeBool {
+		// Each bool consumes one byte and all byte values were previously
+		// accepted. Preserve the array budget while skipping the block at once.
+		_, err := r.take(int(count))
 		return err
 	}
 	for range count {

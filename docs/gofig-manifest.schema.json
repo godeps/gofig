@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GoFig v1 manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "formatVersion",
+    "dataVersion",
+    "documentId",
+    "requiredFeatures"
+  ],
+  "properties": {
+    "formatVersion": {
+      "const": 1
+    },
+    "dataVersion": {
+      "const": 1
+    },
+    "documentId": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{32}$"
+    },
+    "requiredFeatures": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "const": "fig-records/v1"
+      },
+      "maxItems": 1
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "descriptor",
+        "digests"
+      ],
+      "properties": {
+        "format": {
+          "const": "fig-records/v1"
+        },
+        "descriptor": {
+          "type": "object"
+        },
+        "digests": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "compatibility"
+        ]
+      },
+      "then": {
+        "properties": {
+          "requiredFeatures": {
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "requiredFeatures": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
+}

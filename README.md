@@ -248,3 +248,17 @@ API does not claim to replace Skia for those scripts.
 
 Official Alibaba font files are never bundled or redistributed by GoFIG. Font
 installation is documented separately in `render/fontfallback/README.md`.
+
+## Experimental Agent CLI and GoFig-native format (Issue #5)
+
+Use `gofig capabilities`, `gofig schema`, `gofig create`, `gofig query`,
+`gofig apply`, `gofig validate`, `gofig pack/unpack`, `gofig diff/merge`
+and `gofig import/export` for local model-independent workflows.
+`CGO_ENABLED=0 go build ./cmd/gofig` builds the pure Go CLI.
+`python3 scripts/build-native.py --target cli` builds the Linux native
+CLI when pinned native dependencies are available.
+See [native format](docs/native-format.md), [Agent skill](skills/gofig/SKILL.md)
+and [performance evidence](docs/performance/baseline.md).
+Native v1 is experimental. Source-preserving imports retain complex FIG
+records and assets; arbitrary advanced-property editing, full performance
+gates and official Figma verification are not complete.

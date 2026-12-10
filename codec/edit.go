@@ -22,6 +22,7 @@ func (d *Document) edit(apply func(*Document) error, detached bool) error {
 	draft := *d
 	draft.records = slices.Clone(d.records)
 	draft.order = slices.Clone(d.order)
+	draft.pages = slices.Clone(d.pages)
 	draft.connectorIDs = slices.Clone(d.connectorIDs)
 	draft.nodes = maps.Clone(d.nodes)
 	draft.sharedNodes = d.nodes
@@ -283,6 +284,9 @@ func validatePlainTextLine(ctx context.Context, def *kiwi.Definition, raw []byte
 // Write 写出独立文件。未编辑的文档从原始输入复制。
 func (d *Document) Write(ctx context.Context, output io.Writer) error {
 	if !d.edited {
+		if d.archive.sourceCanvas != nil {
+			return d.archive.WriteCanvas(ctx, output, d.canvas)
+		}
 		_, err := io.Copy(contextWriter{ctx, output}, io.NewSectionReader(d.archive.source, 0, d.archive.size))
 		return err
 	}

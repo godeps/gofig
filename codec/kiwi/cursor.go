@@ -42,7 +42,7 @@ func (r *cursor) take(size int) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if size > len(r.data)-r.offset {
+	if size < 0 || size > len(r.data)-r.offset {
 		return nil, io.ErrUnexpectedEOF
 	}
 	start := r.offset
@@ -51,11 +51,20 @@ func (r *cursor) take(size int) ([]byte, error) {
 }
 
 func (r *cursor) byte() (byte, error) {
-	data, err := r.take(1)
-	if err != nil {
-		return 0, err
+	// The scanner consumes many single-byte field tags. Avoid constructing a
+	// one-byte slice on each read while retaining the same cancellation cadence.
+	r.reads++
+	if r.reads&1023 == 1 {
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
+		}
 	}
-	return data[0], nil
+	if r.offset >= len(r.data) {
+		return 0, io.ErrUnexpectedEOF
+	}
+	value := r.data[r.offset]
+	r.offset++
+	return value, nil
 }
 
 func (r *cursor) uint32() (uint32, error) {

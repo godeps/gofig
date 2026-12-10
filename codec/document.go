@@ -154,7 +154,12 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 		return nil, err
 	}
 	doc := &Document{archive: archive, canvas: canvas, message: message, nodes: make(map[ID]*Node)}
-	err = message.ScanRecordArray(ctx, canvas.Data, "nodeChanges", func(def *kiwi.Definition, raw []byte, fields []kiwi.EncodedField) error {
+	err = message.ScanRecordArrayWithCount(ctx, canvas.Data, "nodeChanges", func(count uint32) {
+		hint := int(min(count, 65536))
+		doc.records = make([][]byte, 0, hint)
+		doc.order = make([]ID, 0, hint)
+		doc.nodes = make(map[ID]*Node, hint)
+	}, func(def *kiwi.Definition, raw []byte, fields []kiwi.EncodedField) error {
 		doc.node = def
 		index := len(doc.records)
 		doc.records = append(doc.records, raw)

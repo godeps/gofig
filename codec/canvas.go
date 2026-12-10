@@ -81,7 +81,7 @@ func readCanvas(ctx context.Context, input io.Reader, size int64) (*Canvas, erro
 			return nil, io.ErrUnexpectedEOF
 		}
 		reader := &io.LimitedReader{R: input, N: length}
-		if err := canvas.readChunk(chunk, reader); err != nil {
+		if err := canvas.readChunk(ctx, chunk, reader); err != nil {
 			return nil, fmt.Errorf("读取 FIG 画布区块 %d: %w", chunk, err)
 		}
 		if reader.N != 0 {
@@ -102,7 +102,7 @@ func readCanvas(ctx context.Context, input io.Reader, size int64) (*Canvas, erro
 	return &canvas, nil
 }
 
-func (c *Canvas) readChunk(index int, reader *io.LimitedReader) error {
+func (c *Canvas) readChunk(ctx context.Context, index int, reader *io.LimitedReader) error {
 	var err error
 	switch index {
 	case 0:
@@ -111,7 +111,7 @@ func (c *Canvas) readChunk(index int, reader *io.LimitedReader) error {
 			c.Schema, err = inflate(bytes.NewReader(c.schemaDeflated), maxSchemaBytes)
 		}
 	case 1:
-		c.Data, err = decompressData(reader)
+		c.Data, err = decompressData(ctx, reader)
 	default:
 		data := make([]byte, int(reader.N))
 		_, err = io.ReadFull(reader, data)
@@ -120,7 +120,10 @@ func (c *Canvas) readChunk(index int, reader *io.LimitedReader) error {
 	return err
 }
 
-func decompressData(compressed io.Reader) ([]byte, error) {
+func decompressData(ctx context.Context, compressed *io.LimitedReader) ([]byte, error) {
+	const fastCompressedLimit = 4 << 20
+	const fastDecodedLimit = 16 << 20
+	compressedSize := compressed.N
 	input := bufio.NewReader(compressed)
 	header, err := input.Peek(len(zstdMagic))
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -129,8 +132,38 @@ func decompressData(compressed io.Reader) ([]byte, error) {
 	if !bytes.Equal(header, zstdMagic) {
 		return inflate(input, maxDataBytes)
 	}
-	decoder, err := zstd.NewReader(input, zstd.WithDecoderConcurrency(1),
-		zstd.WithDecoderMaxMemory(maxDataBytes), zstd.WithDecodeBuffersBelow(0))
+	// Small single-frame canvases can be decoded directly into the declared
+	// output capacity, avoiding io.ReadAll growth and temporary copies. Large,
+	// unknown-length, or multi-frame inputs retain the bounded streaming path.
+	if compressedSize <= fastCompressedLimit {
+		prefix, _ := input.Peek(zstd.HeaderMaxSize)
+		var h zstd.Header
+		if h.Decode(prefix) == nil && h.HasFCS && h.FrameContentSize > 0 && h.FrameContentSize <= fastDecodedLimit {
+			raw, e := readBounded(input, fastCompressedLimit)
+			if e != nil {
+				return nil, e
+			}
+			if e = ctx.Err(); e != nil {
+				return nil, e
+			}
+			decoder, e := zstd.NewReader(nil, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(maxDataBytes), zstd.WithDecodeAllCapLimit(true))
+			if e != nil {
+				return nil, e
+			}
+			data, e := decoder.DecodeAll(raw, make([]byte, 0, int(h.FrameContentSize)))
+			decoder.Close()
+			if cancel := ctx.Err(); cancel != nil {
+				return nil, cancel
+			}
+			if e == nil && uint64(len(data)) == h.FrameContentSize {
+				return data, nil
+			}
+			// Valid streams may contain additional frames. Reuse the original
+			// streaming decoder on a bounded copy; never relax the output limit.
+			input = bufio.NewReader(contextReader{ctx, bytes.NewReader(raw)})
+		}
+	}
+	decoder, err := zstd.NewReader(input, zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(maxDataBytes), zstd.WithDecodeBuffersBelow(0))
 	if err != nil {
 		return nil, err
 	}
