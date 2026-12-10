@@ -124,3 +124,20 @@ documents retain the legacy path without block overhead. Git directory
 storage still uses one record per file; pack/unpack does not change the
 logical revision. For an older GoFig reader, use:
 `gofig pack --input project.gofig --output legacy.gofig --legacy-archive`.
+
+## Scoped record access
+
+The Go SDK `design.LookupRecord` (directory or archive) and
+`design.LookupArchiveRecord` (ReaderAt) return a selected native record
+after checking format metadata, selected record fields and the applicable
+read-consistency/entry boundaries. Directory reads use the existing confined
+root and transaction-generation protocol. Legacy archives use their member
+directory; packed v2 reads stream the bounded blocks and check their counts,
+IDs and ZIP checksums, without inflating assets or compatibility fragments.
+
+These are read-only operations. They do not verify unrelated nodes, all
+references, the complete graph, or asset/source-fragment hashes. A successful
+lookup must not be treated as a validated document revision. Use OpenPath,
+Validate and the full transaction APIs for editing and export. Do not run
+uncoordinated Git writes while reading the directory. No physical or logical
+format version changes are required.

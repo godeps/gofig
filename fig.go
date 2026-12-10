@@ -58,6 +58,17 @@ func Open(ctx context.Context, source io.ReaderAt, size int64) (*Document, error
 	return &Document{model: doc}, nil
 }
 
+// LookupLayer reads a selected FIG layer using the read-only structural scan.
+// The returned count is the number of live nodes. Unlike Open, it does not
+// perform full semantic decoding of unrelated nodes.
+func LookupLayer(ctx context.Context, source io.ReaderAt, size int64, id ID) (Layer, int, bool, error) {
+	archive, e := figcodec.OpenArchive(source, size)
+	if e != nil {
+		return Layer{}, 0, false, e
+	}
+	return figcodec.LookupLayer(ctx, archive, id)
+}
+
 // New 创建带有首个空白页面的文档。
 func New(ctx context.Context, pageName string) (*Document, error) {
 	doc, err := figcodec.NewDocument(ctx, pageName)

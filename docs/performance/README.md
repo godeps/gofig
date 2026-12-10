@@ -54,6 +54,7 @@ Detailed evidence:
 - [raw results](raw/)
 - [native format contract](../native-format.md)
 - [Go runtime tuning, PGO and measured tradeoffs](go-runtime-tuning.md)
+- [Scoped reads, full graph validation and render buffer reuse](selective-read.md)
 
 ## Reproducible workflow
 

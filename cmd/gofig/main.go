@@ -16,7 +16,7 @@ import (
 	"github.com/godeps/gofig/render/fontfallback"
 )
 
-const usage = "用法: gofig inspect|compose|rename|set-text|resize|fonts|version|capabilities|create|query|tree|apply|validate|render|merge|diff|import|export|pack|unpack|recover|tools|schema [参数]"
+const usage = "用法: gofig inspect|compose|rename|set-text|resize|fonts|version|capabilities|create|query|lookup|tree|apply|validate|render|merge|diff|import|export|pack|unpack|recover|tools|schema [参数]"
 
 func main() {
 	ctx := context.Background()
@@ -47,7 +47,7 @@ func run(ctx context.Context, arguments []string, stdout, stderr io.Writer) erro
 	}
 	command := arguments[0]
 	switch command {
-	case "version", "capabilities", "tools", "schema", "create", "query", "tree", "apply", "validate", "render", "merge", "diff", "import", "export", "pack", "unpack", "recover":
+	case "version", "capabilities", "tools", "schema", "create", "query", "lookup", "tree", "apply", "validate", "render", "merge", "diff", "import", "export", "pack", "unpack", "recover":
 		return agentCommand(ctx, command, arguments[1:], stdout, stderr)
 	case "compose":
 		return compose(ctx, arguments[1:], stderr)
