@@ -134,6 +134,7 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true
 		result["lookupValidationScopes"] = []string{"fig-structure-and-selected-layer", "gofig-selected-record"}
+		result["experimentalCompactFIG"] = true
 	default:
 		result["operations"] = operations
 		result["protocol"] = "gofig.agent/v1"
@@ -141,7 +142,7 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 	}
 	return writeJSON(out, result)
 }
-func openAgent(ctx context.Context, path string) (*fig.Document, *os.File, error) {
+func openAgent(ctx context.Context, path string, compact bool) (*fig.Document, *os.File, error) {
 	if path == "" {
 		return nil, nil, agentErr("invalid_arguments", errors.New("--input is required"))
 	}
@@ -154,7 +155,11 @@ func openAgent(ctx context.Context, path string) (*fig.Document, *os.File, error
 		f.Close()
 		return nil, nil, errors.New("input must be a regular FIG file")
 	}
-	d, err := fig.Open(ctx, f, info.Size())
+	opener := fig.Open
+	if compact {
+		opener = fig.OpenCompact
+	}
+	d, err := opener(ctx, f, info.Size())
 	if err != nil {
 		f.Close()
 		return nil, nil, err
@@ -221,6 +226,7 @@ func summarize(n fig.Layer) layerSummary {
 }
 func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.Writer) error {
 	f := commandFlags(cmd, stderr)
+	compact := f.Bool("compact", false, "use experimental compact full FIG edit model")
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "root/node ID")
 	name := f.String("name", "", "name substring")
@@ -236,9 +242,12 @@ func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.W
 		return agentErr("invalid_arguments", errors.New("invalid query bounds"))
 	}
 	if nativePath(*input) {
+		if *compact {
+			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
+		}
 		return queryNative(ctx, cmd, *input, *idText, *name, *kind, *limit, *offset, *depth, *revision, out)
 	}
-	doc, src, err := openAgent(ctx, *input)
+	doc, src, err := openAgent(ctx, *input, *compact)
 	if err != nil {
 		return err
 	}
@@ -401,6 +410,7 @@ func hashSource(src *os.File) (string, error) {
 }
 func applyAgent(ctx context.Context, args []string, out, stderr io.Writer) error {
 	f := commandFlags("apply", stderr)
+	compact := f.Bool("compact", false, "use experimental compact full FIG edit model")
 	input := f.String("input", "", "source FIG")
 	dest := f.String("output", "", "new FIG")
 	ops := f.String("ops", "", "JSON operations file or - for stdin")
@@ -452,12 +462,15 @@ func applyAgent(ctx context.Context, args []string, out, stderr io.Writer) error
 	}
 
 	if nativePath(*input) {
+		if *compact {
+			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
+		}
 		return applyNative(ctx, *input, *dest, *directory, *dry, *inPlace, batch, out)
 	}
 	if *directory || *inPlace || (!*dry && nativePath(*dest)) {
 		return errors.New("native output requires GoFig input or explicit import")
 	}
-	doc, src, err := openAgent(ctx, *input)
+	doc, src, err := openAgent(ctx, *input, *compact)
 	if err != nil {
 		return err
 	}
@@ -673,6 +686,7 @@ func (f *fontList) Set(value string) error {
 }
 func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) error {
 	f := commandFlags("render", stderr)
+	compact := f.Bool("compact", false, "use experimental compact full FIG edit model")
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "node ID")
 	dest := f.String("output", "", "new PNG")
@@ -694,9 +708,12 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 		return errors.New("render requires explicit viewport, node ID and output PNG")
 	}
 	if nativePath(*input) {
+		if *compact {
+			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
+		}
 		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, out)
 	}
-	doc, src, err := openAgent(ctx, *input)
+	doc, src, err := openAgent(ctx, *input, *compact)
 	if err != nil {
 		return err
 	}

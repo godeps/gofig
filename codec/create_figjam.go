@@ -49,7 +49,7 @@ type FigJamEndpoint struct {
 // AddFigJamLayer 写入可编辑的 FigJam 节点与其生成子层的源字段。
 func (d *Document) AddFigJamLayer(ctx context.Context, spec FigJamSpec) (ID, error) {
 	layer := spec.Layer
-	parent := d.nodes[layer.Parent]
+	parent := d.nodeRef(layer.Parent)
 	if parent == nil || !layerContainer(parent.Kind) || d.parentDepth(parent.ID) >= 256 {
 		return ID{}, errors.New("FigJam 节点要求可编辑的页面或容器")
 	}
@@ -273,7 +273,7 @@ func (d *Document) figJamEndpoint(parent ID, end FigJamEndpoint, line string) (m
 }
 
 func (d *Document) figJamPage(id ID) ID {
-	for node := d.nodes[id]; node != nil && node.HasParent; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil && node.HasParent; node = d.nodeRef(node.Parent) {
 		if node.Kind == "CANVAS" {
 			return node.ID
 		}

@@ -66,7 +66,7 @@ func (d *Document) SetInstanceChildGeometry(ctx context.Context, path string, ch
 	if err != nil {
 		return Node{}, err
 	}
-	index := d.nodes[id].recordIndex
+	index := d.nodeRef(id).recordIndex
 	original := d.records[index]
 	patched, err := d.encodeDerivedInstanceGeometry(ctx, original, rawPath, patch)
 	if err != nil {
@@ -137,7 +137,7 @@ func (d *Document) resolvedGeometryWritePath(resolved InstanceGeometry, relative
 		if err != nil {
 			return nil, err
 		}
-		if node := d.nodes[id]; node != nil && node.OverrideKey != nil {
+		if node := d.nodeRef(id); node != nil && node.OverrideKey != nil {
 			id = *node.OverrideKey
 		}
 		result = append(result, id)

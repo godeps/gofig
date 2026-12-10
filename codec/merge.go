@@ -157,8 +157,8 @@ func loadMergeInput(ctx context.Context, archive *Archive) (*mergeInput, error) 
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		node := doc.nodes[id]
-		if id != doc.root && (!node.HasParent || doc.nodes[node.Parent] == nil) {
+		node := doc.nodeRef(id)
+		if id != doc.root && (!node.HasParent || doc.nodeRef(node.Parent) == nil) {
 			return nil, fmt.Errorf("FIG 图层 %s 缺少父级", id)
 		}
 		if node.Kind == "CANVAS" && node.Parent != doc.root {
@@ -174,7 +174,7 @@ func loadMergeInput(ctx context.Context, archive *Archive) (*mergeInput, error) 
 			}
 		}
 	}
-	input := &mergeInput{doc: doc, top: make(map[string][]byte), nodes: make(map[ID]map[string][]byte, len(doc.nodes))}
+	input := &mergeInput{doc: doc, top: make(map[string][]byte), nodes: make(map[ID]map[string][]byte, doc.NodeCount())}
 	hasher := sha256.New()
 	if _, err := io.Copy(hasher, contextReader{ctx, io.NewSectionReader(archive.source, 0, archive.size)}); err != nil {
 		return nil, err
@@ -199,7 +199,7 @@ func loadMergeInput(ctx context.Context, archive *Archive) (*mergeInput, error) 
 			if err != nil {
 				return err
 			}
-			if node := doc.nodes[id]; node != nil && node.recordIndex == recordIndex {
+			if node := doc.nodeRef(id); node != nil && node.recordIndex == recordIndex {
 				input.nodes[id] = values
 			}
 		}
@@ -237,10 +237,10 @@ func (a *mergeInput) sameRecords(b *mergeInput) bool {
 	}
 	next := 0
 	for i, raw := range a.doc.records {
-		if next < len(a.doc.order) && a.doc.nodes[a.doc.order[next]].recordIndex == i {
+		if next < len(a.doc.order) && a.doc.nodeRef(a.doc.order[next]).recordIndex == i {
 			id := a.doc.order[next]
 			next++
-			if b.doc.nodes[id].recordIndex != i {
+			if b.doc.nodeRef(id).recordIndex != i {
 				return false
 			}
 		} else if !bytes.Equal(raw, b.doc.records[i]) {
@@ -322,7 +322,7 @@ func safeMergeNode(ctx context.Context, doc *Document, id ID, base, side map[str
 			if err != nil {
 				return "", err
 			}
-			if doc.nodes[id].Parent == parent {
+			if doc.nodeRef(id).Parent == parent {
 				return "opaque_field_dependencies", nil
 			}
 		case "parentIndex", "name", "visible", "locked", "opacity", "textData", "derivedTextData":
@@ -345,7 +345,7 @@ func safeMergeNode(ctx context.Context, doc *Document, id ID, base, side map[str
 		}
 		return "", nil
 	}
-	if doc.nodes[id].Kind != "TEXT" || side["textData"] == nil {
+	if doc.nodeRef(id).Kind != "TEXT" || side["textData"] == nil {
 		return "text_dependencies", nil
 	}
 	if field := doc.node.Field("derivedTextData"); field != nil {

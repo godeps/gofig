@@ -122,7 +122,7 @@ func (d *Document) ReplaceOccurrenceInlineText(ctx context.Context, path string,
 		}
 	}
 	if err := d.Edit(func(draft *Document) error {
-		draft.records[draft.nodes[id].recordIndex] = patched
+		draft.records[draft.nodeRef(id).recordIndex] = patched
 		if len(caches) != 0 {
 			owner := layout.root()
 			if err := draft.writeOccurrenceLayoutCaches(ctx, owner, caches); err != nil {

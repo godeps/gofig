@@ -43,14 +43,14 @@ type GeneratedLayer struct {
 
 // MaterializeGeneratedFrame 在现有编辑事务内将模板槽提升为真实子记录，保留宿主 GUID 和层序。
 func (d *Document) MaterializeGeneratedFrame(ctx context.Context, id ID, edit GeneratedFrameEdit, slots map[uint32]ID) error {
-	owner := d.nodes[id]
+	owner := d.nodeRef(id)
 	if owner == nil || !owner.IsGeneratedFrame() || len(owner.Children) != 0 {
 		return errors.New("FIG 图层不是完整的生成框架")
 	}
 	if len(d.records)+len(edit.Layers) > kiwi.MaxNodeRecords || d.parentDepth(id) >= 256 {
 		return kiwi.ErrLimit
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[owner.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(owner.Parent)); err != nil {
 		return err
 	}
 	fields := make(map[string]any, len(edit.Surface)+8)
@@ -114,7 +114,7 @@ func (d *Document) ReserveGeneratedLayerID() (ID, error) {
 func (d *Document) ProjectGeneratedLayers(ctx context.Context, owner ID, layers []GeneratedLayer, slots map[uint32]ID) (*Document, error) {
 	view := *d
 	err := view.Edit(func(draft *Document) error {
-		parent := draft.nodes[owner]
+		parent := draft.nodeRef(owner)
 		if parent == nil || !parent.IsGeneratedFrame() {
 			return errors.New("FIG 生成图层的宿主不存在")
 		}
@@ -136,7 +136,7 @@ func (d *Document) ProjectGeneratedLayers(ctx context.Context, owner ID, layers 
 			if _, err := draft.appendGeneratedLayer(ctx, parent, layer, id); err != nil {
 				return err
 			}
-			line := draft.nodes[id]
+			line := draft.nodeRef(id)
 			for _, cap := range layer.ExportCaps {
 				capID, err := draft.appendGeneratedLayer(ctx, line, cap, ID{})
 				if err != nil {
@@ -167,7 +167,7 @@ func (d *Document) appendGeneratedLayer(ctx context.Context, parent *Node, layer
 			return ID{}, errors.New("FIG 图层 ID 空间耗尽")
 		}
 		id = ID{Session: 1, Local: d.nextLocal + 1}
-	} else if id.Session != 1 || id.Local > d.nextLocal || d.nodes[id] != nil {
+	} else if id.Session != 1 || id.Local > d.nextLocal || d.nodeRef(id) != nil {
 		return ID{}, errors.New("FIG 生成图层 ID 无效或已被使用")
 	}
 	// 槽记录没有自身 GUID 或父层。文字、样式引用和缓存仍引用原归档的资源。

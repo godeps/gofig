@@ -13,7 +13,7 @@ func (d *Document) checkPlacedBooleanEdits(ctx context.Context, roots ...*Node) 
 	var targets map[ID]bool
 	for _, root := range roots {
 		var booleans []ID
-		for n := root; n != nil; n = d.nodes[n.Parent] {
+		for n := root; n != nil; n = d.nodeRef(n.Parent) {
 			if n.Kind == "BOOLEAN_OPERATION" {
 				booleans = append(booleans, n.ID)
 			}
@@ -42,13 +42,13 @@ func (d *Document) checkPlacedBooleanTargets(ctx context.Context, targets map[ID
 	keys := make(map[ID]bool, len(targets))
 	for id := range targets {
 		keys[id] = true
-		if key := d.nodes[id].OverrideKey; key != nil {
+		if key := d.nodeRef(id).OverrideKey; key != nil {
 			keys[*key] = true
 		}
 	}
 	resolver := instancePathResolver{document: d, definitions: NewComponentDefinitionResolver(d), nested: make(map[[2]ID]instanceRouting), active: make(map[ID]bool)}
 	for _, id := range d.order {
-		owner := d.nodes[id]
+		owner := d.nodeRef(id)
 		if owner.Kind != "INSTANCE" || !owner.HasSymbol {
 			continue
 		}

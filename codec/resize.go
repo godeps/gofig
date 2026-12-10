@@ -88,7 +88,7 @@ func (d *Document) resizeDimensions(ctx context.Context, node *Node, change Geom
 	}
 	chain := []*Node{node}
 	for current := node; current.HasParent; {
-		ancestor := d.nodes[current.Parent]
+		ancestor := d.nodeRef(current.Parent)
 		if ancestor == nil || !ancestor.autoLayout() || current.LayoutAbsolute {
 			break
 		}
@@ -217,7 +217,7 @@ func (d *Document) resizeGeometry(ctx context.Context, node *Node, change Geomet
 		if err != nil || structure.MissingDefinition {
 			return err
 		}
-		definition := d.nodes[structure.Definition]
+		definition := d.nodeRef(structure.Definition)
 		if definition == nil || definition.Kind != "SYMBOL" || len(d.SceneSourceChildren(*node)) != 0 {
 			return fmt.Errorf("调整 FIG 实例 %s 的尺寸需要可解析的主组件", node.ID)
 		}
@@ -284,7 +284,7 @@ func (d *Document) checkInstanceResize(parent *Node, before, after [2]float32) e
 		return nil
 	}
 	for _, id := range parent.Children {
-		child := d.nodes[id]
+		child := d.nodeRef(id)
 		if !child.HasSize {
 			continue
 		}

@@ -251,7 +251,7 @@ func layerContainer(kind string) bool {
 }
 
 func (d *Document) appendNode(ctx context.Context, node *Node, fields map[string]any) error {
-	if d.nodes[node.ID] != nil {
+	if d.nodeRef(node.ID) != nil {
 		return fmt.Errorf("FIG 图层 ID 重复: %s", node.ID)
 	}
 	raw, err := d.node.Build(ctx, fields)
@@ -263,7 +263,7 @@ func (d *Document) appendNode(ctx context.Context, node *Node, fields map[string
 }
 
 func (d *Document) appendCreatedLayer(ctx context.Context, id ID, fields map[string]any) error {
-	if d.nodes[id] != nil {
+	if d.nodeRef(id) != nil {
 		return fmt.Errorf("FIG 图层 ID 重复: %s", id)
 	}
 	raw, err := d.node.Build(ctx, fields)
@@ -363,7 +363,7 @@ func nextPosition(d *Document, parent *Node) string {
 	if len(parent.Children) == 0 {
 		return "!!!!"
 	}
-	last := d.nodes[parent.Children[len(parent.Children)-1]].Position
+	last := d.nodeRef(parent.Children[len(parent.Children)-1]).Position
 	key := []byte(last)
 	for i := len(key) - 1; i >= 0; i-- {
 		if key[i] >= '!' && key[i] < '~' {

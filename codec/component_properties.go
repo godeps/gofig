@@ -35,7 +35,7 @@ func (r *ComponentDefinitionResolver) routePropertySwaps(ctx context.Context, ro
 		}
 		id := pending[len(pending)-1]
 		pending = pending[:len(pending)-1]
-		node := d.nodes[id]
+		node := d.nodeRef(id)
 		if node == nil {
 			return fmt.Errorf("组件属性的图层 %s 缺失", id)
 		}
@@ -67,7 +67,7 @@ func (r *ComponentDefinitionResolver) routePropertySwaps(ctx context.Context, ro
 		// 属性赋值先于同一放置中保存的显式替换应用。
 		layer := id.String()
 		key := prefix + layer
-		selectedComponent := d.nodes[*selected]
+		selectedComponent := d.nodeRef(*selected)
 		target := explicit[layer]
 		if target == nil {
 			target = selectedComponent
@@ -81,7 +81,7 @@ func (r *ComponentDefinitionResolver) routePropertySwaps(ctx context.Context, ro
 		}
 		previousTargets = append(previousTargets, *selected)
 		for _, id := range previousTargets {
-			if previous := d.nodes[id]; previous != nil && previous.Kind == "SYMBOL" {
+			if previous := d.nodeRef(id); previous != nil && previous.Kind == "SYMBOL" {
 				routing.rememberComponent(key, id, target.ID)
 			}
 		}
@@ -353,7 +353,7 @@ func componentSetFields(ctx context.Context, fields []kiwi.EncodedField) (bool, 
 
 func (r *ComponentDefinitionResolver) propertyDefinitions(ctx context.Context, definition ID, use func(map[string]any)) error {
 	d := r.document
-	node := d.nodes[definition]
+	node := d.nodeRef(definition)
 	if node == nil || node.Kind != "SYMBOL" {
 		return fmt.Errorf("组件属性缺少主组件 %s", definition)
 	}
@@ -364,7 +364,7 @@ func (r *ComponentDefinitionResolver) propertyDefinitions(ctx context.Context, d
 			}
 		}
 	}
-	if parent := d.nodes[node.Parent]; node.HasParent && parent != nil && parent.ComponentSet {
+	if parent := d.nodeRef(node.Parent); node.HasParent && parent != nil && parent.ComponentSet {
 		rows, err := r.Read(ctx, *parent)
 		if err != nil {
 			return err

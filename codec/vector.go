@@ -20,7 +20,7 @@ type GeometryPath struct {
 
 // Geometry 返回该图层的填充或描边路径数据。
 func (d *Document) Geometry(ctx context.Context, id ID, strokes bool) ([]GeometryPath, error) {
-	if node := d.nodes[id]; node != nil && node.Kind == "BOOLEAN_OPERATION" {
+	if node := d.nodeRef(id); node != nil && node.Kind == "BOOLEAN_OPERATION" {
 		fills, outlines, err := d.BooleanGeometry(ctx, id)
 		if strokes {
 			return outlines, err

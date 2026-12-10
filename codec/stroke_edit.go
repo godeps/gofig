@@ -154,7 +154,7 @@ func (d *Document) SetStroke(ctx context.Context, id ID, change StrokeChange) er
 	if err != nil {
 		return err
 	}
-	parent := d.nodes[node.Parent]
+	parent := d.nodeRef(node.Parent)
 	generatedLine := node.Kind == "VECTOR" && parent != nil && parent.Kind == "CONNECTOR"
 	if geometryChanged && !generatedLine {
 		// 连接线的投影含标签断口和端帽。源模板会重建这些分段的轮廓。

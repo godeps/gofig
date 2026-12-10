@@ -85,7 +85,7 @@ func (d *Document) replacePaletteColors(
 				edit.fields[fields.reference] = nil
 			}
 		}
-		node := d.nodes[layer.owner]
+		node := d.nodeRef(layer.owner)
 		next, err := d.node.Rewrite(ctx, d.records[node.recordIndex], edit.fields)
 		if err != nil {
 			return 0, nil, err
@@ -238,7 +238,7 @@ func (d *Document) applyPaletteInstance(
 	if err != nil {
 		return err
 	}
-	index := d.nodes[id].recordIndex
+	index := d.nodeRef(id).recordIndex
 	original := d.records[index]
 	next, err := d.node.Rewrite(ctx, original, map[string][]byte{"symbolData": symbol})
 	if err != nil {

@@ -74,7 +74,7 @@ func (r *instancePathResolver) historicalPath(ctx context.Context, routing insta
 	d := r.document
 	// TS 先用实际被替换的组件验证该后缀。旧声明仍留在放置的源记录中。
 	for _, id := range missing.replaced {
-		root := d.nodes[id]
+		root := d.nodeRef(id)
 		if root == nil || root.Kind != "SYMBOL" {
 			continue
 		}
@@ -116,7 +116,7 @@ func (r *instancePathResolver) historicalPath(ctx context.Context, routing insta
 	}
 
 	// 有独立赋值的旧分支仍要验证赋值的属性定义和主件，哪怕活动树没有目标。
-	if missing.index == 0 && len(rest) > 1 && d.nodes[missing.id] == nil &&
+	if missing.index == 0 && len(rest) > 1 && d.nodeRef(missing.id) == nil &&
 		len(geometry.Overrides[missing.id.String()].ComponentAssignments) != 0 {
 		if routing.rootExplicit || len(routing.replacements) != 0 || len(rest) > 3 {
 			return InstancePathDiagnostic{}, nil
@@ -142,7 +142,7 @@ func (r *instancePathResolver) historicalPath(ctx context.Context, routing insta
 // 已删除的 GUID；中间段还须由独立源实例证明旧分支存在。
 func (d *Document) unaddressedPropertyPath(ctx context.Context, proof InstancePathDiagnostic, rest []ID) (InstancePathDiagnostic, error) {
 	sourceIndex := 0
-	if d.nodes[rest[0]] == nil {
+	if d.nodeRef(rest[0]) == nil {
 		if len(rest) == 1 {
 			proof.Reason = "missing-target"
 			return proof, nil
@@ -201,7 +201,7 @@ func (r *instancePathResolver) detachedAssignmentPath(ctx context.Context, geome
 	if err := d.checkHistoricalInstanceBase(prior); err != nil {
 		return InstancePathDiagnostic{}, err
 	}
-	definition := d.nodes[selected]
+	definition := d.nodeRef(selected)
 	if definition == nil {
 		return InstancePathDiagnostic{}, fmt.Errorf("历史组件赋值引用的主组件 %s 不存在", selected)
 	}
@@ -242,7 +242,7 @@ func (r *instancePathResolver) foreignInstancePath(ctx context.Context, routing 
 		if err != nil || definition.ID == prior.MainSymbol {
 			continue
 		}
-		node := d.nodes[active]
+		node := d.nodeRef(active)
 		if node == nil || node.Kind != "INSTANCE" || node.MainSymbol == definition.ID {
 			continue
 		}
@@ -266,7 +266,7 @@ func (r *instancePathResolver) foreignInstancePath(ctx context.Context, routing 
 }
 
 func (d *Document) checkHistoricalInstanceBase(instance *Node) error {
-	definition := d.nodes[instance.MainSymbol]
+	definition := d.nodeRef(instance.MainSymbol)
 	if definition == nil {
 		return fmt.Errorf("独立历史实例 %s 的主组件 %s 不存在", instance.ID, instance.MainSymbol)
 	}
@@ -285,7 +285,7 @@ func (d *Document) sourceInstancePath(ctx context.Context, root *Node, path []ID
 	for i, id := range path {
 		if target.Kind == "INSTANCE" {
 			instance := target
-			target = d.nodes[instance.MainSymbol]
+			target = d.nodeRef(instance.MainSymbol)
 			if target == nil {
 				return nil, missingInstanceDefinition{instance: instance.ID, component: instance.MainSymbol}
 			}
@@ -309,12 +309,12 @@ func (d *Document) sourceInstancePath(ctx context.Context, root *Node, path []ID
 }
 
 func (d *Document) historicalSourceInstance(ctx context.Context, id, active ID) (instance, source *Node, err error) {
-	instance = d.nodes[id]
+	instance = d.nodeRef(id)
 	if instance == nil || instance.Kind != "INSTANCE" || !instance.HasSymbol {
 		return nil, nil, nil
 	}
 	for parent := instance; parent.HasParent; {
-		parent = d.nodes[parent.Parent]
+		parent = d.nodeRef(parent.Parent)
 		if parent == nil || parent.Kind == "INSTANCE" {
 			break
 		}
@@ -390,7 +390,7 @@ func (r *instancePathResolver) historicalSwapOverrides(ctx context.Context, geom
 		if err != nil {
 			return nil, nil
 		}
-		active, selected = d.nodes[id], definition
+		active, selected = d.nodeRef(id), definition
 	}
 	if active == nil || active.Kind != "INSTANCE" {
 		return nil, nil
@@ -408,8 +408,8 @@ func (r *instancePathResolver) historicalSwapOverrides(ctx context.Context, geom
 			continue
 		}
 		missing, priorID, leafID := edit.Path[0], edit.Path[1], edit.Path[2]
-		prior := d.nodes[priorID]
-		if d.nodes[missing] != nil || prior == nil || prior.Kind != "INSTANCE" || prior == active ||
+		prior := d.nodeRef(priorID)
+		if d.nodeRef(missing) != nil || prior == nil || prior.Kind != "INSTANCE" || prior == active ||
 			!prior.HasSymbol || prior.MainSymbol != active.MainSymbol {
 			continue
 		}
@@ -480,7 +480,7 @@ func sameHistoricalVectorFields(old, current InstanceEdit) bool {
 func (r *instancePathResolver) confirmHistoricalSwap(ctx context.Context, owner ID, root, prior, active, selected *Node, assignment InstanceEdit) (*Node, error) {
 	d := r.document
 	_, priorDefinition, err := d.historicalSourceInstance(ctx, prior.ID, root.ID)
-	if err != nil || priorDefinition == nil || d.nodes[prior.MainSymbol] == nil {
+	if err != nil || priorDefinition == nil || d.nodeRef(prior.MainSymbol) == nil {
 		return nil, err
 	}
 	for _, layer := range []*Node{prior, active} {

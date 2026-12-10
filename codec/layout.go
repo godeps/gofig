@@ -131,7 +131,7 @@ func (n Node) ChildrenInPaintOrder() iter.Seq2[int, ID] {
 // ChildrenInPaintOrder 结合子层类型处理已发布画布中的同级蒙版作用范围。
 func (d *Document) ChildrenInPaintOrder(n Node) iter.Seq2[int, ID] {
 	if n.Stack.ReversesPaintOrder() && slices.ContainsFunc(n.Children, func(id ID) bool {
-		child := d.nodes[id]
+		child := d.nodeRef(id)
 		return child != nil && child.IsMask
 	}) {
 		return slices.All(n.Children)
@@ -215,7 +215,7 @@ func (d *Document) SetStackLayout(ctx context.Context, id ID, layout StackLayout
 	}
 	affectsOperands := !layout.Equal(node.Stack) || len(unbound) != 0
 	if affectsOperands {
-		if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+		if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 			return err
 		}
 	}
@@ -237,7 +237,7 @@ func (d *Document) SetStackChildAlign(ctx context.Context, id ID, alignment stri
 		alignment = "AUTO"
 	}
 	if node.LayoutAlign != alignment {
-		if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+		if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 			return err
 		}
 	}
@@ -273,7 +273,7 @@ func (d *Document) SetStackChild(ctx context.Context, id ID, grow *float32, abso
 	}
 	affectsOperands := grow != nil && *grow != node.LayoutGrow || absolute != nil && *absolute != node.LayoutAbsolute
 	if affectsOperands {
-		if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+		if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 			return err
 		}
 	}

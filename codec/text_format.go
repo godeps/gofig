@@ -271,7 +271,7 @@ func (d *Document) SetTextFormat(ctx context.Context, id ID, format TextFormat) 
 	if err != nil {
 		return err
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return err
 	}
 	d.records[node.recordIndex] = patched

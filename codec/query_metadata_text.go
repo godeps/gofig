@@ -10,7 +10,7 @@ import (
 
 // QueryLineHeight 返回 FIG 场景的行高。第一行保存的像素行高可能比整层声明更精确。
 func (d *Document) QueryLineHeight(ctx context.Context, node Node) (TextLength, error) {
-	source := d.nodes[node.ID]
+	source := d.nodeRef(node.ID)
 	length := node.LineHeight
 	if length.Unit != "PIXELS" || source == nil || source.LineHeight != length || source.Text != node.Text {
 		return length, nil

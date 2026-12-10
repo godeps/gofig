@@ -15,9 +15,9 @@ func validateMergeReferences(ctx context.Context, base, input *mergeInput) error
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		node := doc.nodes[id]
+		node := doc.nodeRef(id)
 		if node.HasSymbol {
-			original, target := base.doc.nodes[node.MainSymbol], doc.nodes[node.MainSymbol]
+			original, target := base.doc.nodeRef(node.MainSymbol), doc.nodeRef(node.MainSymbol)
 			if original != nil && (target == nil || original.Kind == "SYMBOL" && target.Kind != original.Kind) ||
 				target != nil && node.Kind == "INSTANCE" && target.Kind != "SYMBOL" {
 				return fmt.Errorf("FIG 图层 %s 引用失效的本地组件 %s", id, node.MainSymbol)
@@ -195,7 +195,7 @@ func mergeTextEqual(ctx context.Context, def *kiwi.Definition, left, right []byt
 
 // simpleMergeSymbol 只允许改指已知本地组件的直接引用，覆盖层与派生数据需要一起解释。
 func simpleMergeSymbol(ctx context.Context, doc *Document, id ID, base, side map[string][]byte) (bool, error) {
-	if doc.nodes[id].Kind != "INSTANCE" {
+	if doc.nodeRef(id).Kind != "INSTANCE" {
 		return false, nil
 	}
 	def := doc.node.Field("symbolData").RecordDefinition()
@@ -223,7 +223,7 @@ func simpleMergeSymbol(ctx context.Context, doc *Document, id ID, base, side map
 		if err != nil {
 			return false, err
 		}
-		if node := doc.nodes[target]; node == nil || node.Kind != "SYMBOL" {
+		if node := doc.nodeRef(target); node == nil || node.Kind != "SYMBOL" {
 			return false, nil
 		}
 	}
@@ -284,15 +284,15 @@ func mergeComponentCycle(ctx context.Context, inputs ...*mergeInput) (mergeCompo
 			if err := ctx.Err(); err != nil {
 				return mergeComponentEdge{}, false, err
 			}
-			node := doc.nodes[id]
+			node := doc.nodeRef(id)
 			if !node.HasSymbol || node.Kind != "INSTANCE" {
 				continue
 			}
-			target := doc.nodes[node.MainSymbol]
+			target := doc.nodeRef(node.MainSymbol)
 			if target == nil || target.Kind != "SYMBOL" {
 				continue
 			}
-			for parent := doc.nodes[node.Parent]; parent != nil; parent = doc.nodes[parent.Parent] {
+			for parent := doc.nodeRef(node.Parent); parent != nil; parent = doc.nodeRef(parent.Parent) {
 				if parent.Kind == "SYMBOL" {
 					if graph[parent.ID] == nil {
 						order = append(order, parent.ID)

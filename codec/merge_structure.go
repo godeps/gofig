@@ -25,14 +25,14 @@ func placement(n *Node) mergePlacement {
 }
 
 func sameNativePlacement(a, b *mergeInput, id ID) bool {
-	return placement(a.doc.nodes[id]) == placement(b.doc.nodes[id]) &&
+	return placement(a.doc.nodeRef(id)) == placement(b.doc.nodeRef(id)) &&
 		bytes.Equal(a.nodes[id]["parentIndex"], b.nodes[id]["parentIndex"]) &&
 		bytes.Equal(a.nodes[id]["transform"], b.nodes[id]["transform"])
 }
 
 func mergePath(d *Document, id ID) string {
 	var path []string
-	for node := d.nodes[id]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil; node = d.nodeRef(node.Parent) {
 		path = append(path, fmt.Sprintf("%s[%s]", node.ID, mergeValueName(node.Name)))
 		if !node.HasParent || len(path) == 8 {
 			break
@@ -47,7 +47,7 @@ func mergeValueName(name string) string {
 }
 
 func mergeLocation(input *mergeInput, id ID) string {
-	node := input.doc.nodes[id]
+	node := input.doc.nodeRef(id)
 	if node == nil {
 		return "(absent)"
 	}
@@ -102,8 +102,8 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 	for side, removed := range []*mergeInput{c, n} {
 		retained := []*mergeInput{n, c}[side]
 		for _, root := range b.doc.order {
-			baseNode := b.doc.nodes[root]
-			if removed.doc.nodes[root] != nil || removed.doc.nodes[baseNode.Parent] == nil {
+			baseNode := b.doc.nodeRef(root)
+			if removed.doc.nodeRef(root) != nil || removed.doc.nodeRef(baseNode.Parent) == nil {
 				continue
 			}
 			members := mergeSubtree(b.doc, root)
@@ -128,17 +128,17 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 	for side, removed := range []*mergeInput{c, n} {
 		retained := []*mergeInput{n, c}[side]
 		for _, id := range retained.doc.order {
-			node := retained.doc.nodes[id]
-			if !node.HasSymbol || retained.doc.nodes[node.MainSymbol] == nil || removed.doc.nodes[node.MainSymbol] != nil {
+			node := retained.doc.nodeRef(id)
+			if !node.HasSymbol || retained.doc.nodeRef(node.MainSymbol) == nil || removed.doc.nodeRef(node.MainSymbol) != nil {
 				continue
 			}
-			other := removed.doc.nodes[id]
+			other := removed.doc.nodeRef(id)
 			if other != nil && other.HasSymbol && other.MainSymbol == node.MainSymbol {
 				continue
 			}
-			if b.doc.nodes[node.MainSymbol] == nil {
+			if b.doc.nodeRef(node.MainSymbol) == nil {
 				// 新组件与实例在同一侧，只有实例存在竞争时才需绑定。
-				if n.doc.nodes[id] == nil || c.doc.nodes[id] == nil || mergeRawFieldsEqual(c.nodes[id], n.nodes[id]) {
+				if n.doc.nodeRef(id) == nil || c.doc.nodeRef(id) == nil || mergeRawFieldsEqual(c.nodes[id], n.nodes[id]) {
 					continue
 				}
 			}
@@ -174,14 +174,14 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 	insertions := make(map[ID]mergeInsertion)
 	for _, input := range p.inputs {
 		for _, id := range input.doc.order {
-			occupied[placement(input.doc.nodes[id])] = true
+			occupied[placement(input.doc.nodeRef(id))] = true
 		}
 	}
 	for _, id := range ids {
 		if !changed[id] {
 			continue
 		}
-		x, y, z := placement(b.doc.nodes[id]), placement(c.doc.nodes[id]), placement(n.doc.nodes[id])
+		x, y, z := placement(b.doc.nodeRef(id)), placement(c.doc.nodeRef(id)), placement(n.doc.nodeRef(id))
 		g := group(id)
 		if !sameNativePlacement(b, c, id) && !sameNativePlacement(b, n, id) && !sameNativePlacement(c, n, id) && g.kind == "" {
 			g.kind = "competing_position"
@@ -191,7 +191,7 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 				continue
 			}
 			doc := []*mergeInput{c, n}[side].doc
-			for ancestor := doc.nodes[pos.parent]; ancestor != nil; ancestor = doc.nodes[ancestor.Parent] {
+			for ancestor := doc.nodeRef(pos.parent); ancestor != nil; ancestor = doc.nodeRef(ancestor.Parent) {
 				if changed[ancestor.ID] {
 					join(g, group(ancestor.ID))
 				}
@@ -234,7 +234,7 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 			couple(edits.ids, "sibling_order")
 		}
 		for _, input := range []*mergeInput{c, n} {
-			pos := placement(input.doc.nodes[id])
+			pos := placement(input.doc.nodeRef(id))
 			entries := slots[pos]
 			if len(entries[0]) == 1 && len(entries[1]) == 1 {
 				first, second := entries[0][0], entries[1][0]
@@ -272,7 +272,7 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 		seen[g] = true
 		var current, candidate bool
 		for _, member := range g.ids {
-			x, y, z := placement(b.doc.nodes[member]), placement(c.doc.nodes[member]), placement(n.doc.nodes[member])
+			x, y, z := placement(b.doc.nodeRef(member)), placement(c.doc.nodeRef(member)), placement(n.doc.nodeRef(member))
 			current = current || x != y && x == z
 			candidate = candidate || x != z && x == y
 		}
@@ -291,12 +291,12 @@ func (p *mergePlan) structuralGroups(ids []ID) (map[ID]*mergeStructuralGroup, ma
 }
 
 func mergeSubtree(doc *Document, root ID) []ID {
-	if doc.nodes[root] == nil {
+	if doc.nodeRef(root) == nil {
 		return nil
 	}
 	ids := []ID{root}
 	for i := 0; i < len(ids); i++ {
-		ids = append(ids, doc.nodes[ids[i]].Children...)
+		ids = append(ids, doc.nodeRef(ids[i]).Children...)
 	}
 	return ids
 }
@@ -408,7 +408,7 @@ func (p *mergePlan) mergeRecords(ctx context.Context) ([][]byte, string, error) 
 				summary := func(input *mergeInput) string {
 					text := mergeNativeFields(ctx, input, g.root, "name")
 					if g.kind == "component_dependencies" && g.related != (ID{}) {
-						node := input.doc.nodes[g.related]
+						node := input.doc.nodeRef(g.related)
 						if node != nil && node.HasSymbol {
 							text += fmt.Sprintf(" · instance %s → symbol %s", mergePath(input.doc, g.related), node.MainSymbol)
 						}
@@ -510,7 +510,7 @@ func mergeRecordSequence(ctx context.Context, input *mergeInput, all map[ID]bool
 				return seq, false, err
 			}
 			if all[id] {
-				if node := input.doc.nodes[id]; node == nil || node.recordIndex == i {
+				if node := input.doc.nodeRef(id); node == nil || node.recordIndex == i {
 					if seq.byID[id] != nil {
 						return seq, false, nil
 					}
@@ -537,7 +537,7 @@ func compatibleMergeSequence(a, b *mergeInput, first, second mergeSequence) bool
 	for _, input := range []*mergeInput{a, b} {
 		seen := make(map[mergePlacement]bool)
 		for _, id := range input.doc.order {
-			node := input.doc.nodes[id]
+			node := input.doc.nodeRef(id)
 			if !node.HasParent {
 				continue
 			}
