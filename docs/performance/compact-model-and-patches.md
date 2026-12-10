@@ -112,3 +112,13 @@ growth, large/advanced edit and render workload characterization, general
 dependency-aware dirty-region rendering (including text, alpha, effects
 and transforms), packed block direct index, official Figma import, other
 platform runtime testing and workflow authorization. Issue #5 remains open.
+
+## Release verification
+
+Final combined implementation 2e7e0b1: complete CGO_ENABLED=0 and Linux
+amd64 gofig_native test suites passed, go vet and go mod verify passed.
+Six pure CLI builds (Linux/macOS/Windows amd64/arm64) passed, and Linux
+amd64 CLI executed. Gold Preview full/compact CLI rename, save and reopen
+produced identical bytes (SHA256
+3d3f2337ae43952ec4c76a7e1b221d22c54f5a71c3899f56e7e00f7c425cfdc4).
+Non-Linux execution and general incremental rendering remain unverified.
