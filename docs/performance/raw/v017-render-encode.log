@@ -1,0 +1,16 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/render
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkNativeEncodeScratch/fresh-4         	     100	    332828 ns/op	  613104 B/op	      19 allocs/op
+BenchmarkNativeEncodeScratch/fresh-4         	     100	    412369 ns/op	  613107 B/op	      19 allocs/op
+BenchmarkNativeEncodeScratch/fresh-4         	     100	    524617 ns/op	  613105 B/op	      19 allocs/op
+BenchmarkNativeEncodeScratch/fresh-4         	     100	    559061 ns/op	  613105 B/op	      19 allocs/op
+BenchmarkNativeEncodeScratch/fresh-4         	     100	    548108 ns/op	  613106 B/op	      19 allocs/op
+BenchmarkNativeEncodeScratch/reuse-4         	     100	    320495 ns/op	    6131 B/op	       0 allocs/op
+BenchmarkNativeEncodeScratch/reuse-4         	     100	    322919 ns/op	    6131 B/op	       0 allocs/op
+BenchmarkNativeEncodeScratch/reuse-4         	     100	    319304 ns/op	    6131 B/op	       0 allocs/op
+BenchmarkNativeEncodeScratch/reuse-4         	     100	    275213 ns/op	    6131 B/op	       0 allocs/op
+BenchmarkNativeEncodeScratch/reuse-4         	     100	    337332 ns/op	    6131 B/op	       0 allocs/op
+PASS
+ok  	github.com/godeps/gofig/render	0.414s

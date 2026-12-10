@@ -1,0 +1,11 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/design
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkNativeValidateDeep-4   	      10	  14394423 ns/op	  873528 B/op	      81 allocs/op
+BenchmarkNativeValidateDeep-4   	      10	  16598117 ns/op	  873528 B/op	      81 allocs/op
+BenchmarkNativeValidateDeep-4   	      10	  14650147 ns/op	  873528 B/op	      81 allocs/op
+BenchmarkNativeValidateDeep-4   	      10	  14900736 ns/op	  873528 B/op	      81 allocs/op
+BenchmarkNativeValidateDeep-4   	      10	  11111033 ns/op	  873528 B/op	      81 allocs/op
+PASS
+ok  	github.com/godeps/gofig/design	1.122s

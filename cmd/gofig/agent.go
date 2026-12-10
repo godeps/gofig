@@ -53,6 +53,8 @@ func agentCommand(ctx context.Context, cmd string, args []string, out, stderr io
 		err = describeAgent(cmd, args, out, stderr)
 	case "create":
 		err = createAgent(ctx, args, out, stderr)
+	case "lookup":
+		err = lookupAgent(ctx, args, out, stderr)
 	case "query", "tree", "validate", "inspect-native":
 		if cmd == "inspect-native" {
 			cmd = "inspect"
@@ -129,8 +131,9 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "native render uses derived in-memory FIG model", "native font weight editing not yet supported"}
 		result["operations"] = operations
 		result["nativeRenderer"] = nativeBuild
-		result["commands"] = []string{"create", "inspect", "query", "tree", "apply", "validate", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
+		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true
+		result["lookupValidationScopes"] = []string{"fig-structure-and-selected-layer", "gofig-selected-record"}
 	default:
 		result["operations"] = operations
 		result["protocol"] = "gofig.agent/v1"
