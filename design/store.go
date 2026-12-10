@@ -303,10 +303,12 @@ func OpenArchive(ctx context.Context, source io.ReaderAt, size int64) (*Document
 	}
 	l := newLoader()
 	blocks := map[string]bool{}
+	blockNumbers := map[string]int{}
 	if index != nil {
 		l.doc.nodes = make(map[string]Node, min(index.NodeCount, 65536))
 		for i := 0; i < index.BlockCount; i++ {
 			blocks[packedBlockName(i)] = false
+			blockNumbers[packedBlockName(i)] = i
 		}
 	}
 	for _, f := range z.File {
@@ -314,6 +316,10 @@ func OpenArchive(ctx context.Context, source io.ReaderAt, size int64) (*Document
 			return nil, e
 		}
 		if f.Name == packedIndexName {
+			if l.total+int64(f.UncompressedSize64) > maxArchiveBytes {
+				return nil, errors.New("archive expanded byte limit")
+			}
+			l.total += int64(f.UncompressedSize64)
 			continue
 		}
 		if index != nil {
@@ -328,7 +334,7 @@ func OpenArchive(ctx context.Context, source io.ReaderAt, size int64) (*Document
 				if e != nil {
 					return nil, e
 				}
-				e = l.addPackedBlock(ctx, f.Name, int64(f.UncompressedSize64), r, index.NodeCount)
+				e = l.addPackedBlock(ctx, f.Name, int64(f.UncompressedSize64), r, index.NodeCount, index.rangeAt(blockNumbers[f.Name]))
 				r.Close()
 				if e != nil {
 					return nil, e

@@ -1,0 +1,6 @@
+=== RUN   TestAlphaPatchExperiment
+    patch_alpha_experiment_test.go:48: pixel mismatch at 2467136: 137 != 140
+--- FAIL: TestAlphaPatchExperiment (0.48s)
+FAIL
+FAIL	github.com/godeps/gofig/render	0.493s
+FAIL

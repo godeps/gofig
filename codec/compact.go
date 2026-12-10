@@ -256,16 +256,21 @@ type CompactStats struct {
 	LiveNodes         int
 	MaterializedNodes int
 	ColdRows          int
+	OverlayEntries    int
+	Tombstones        int
 }
 
 func (d *Document) CompactStats() CompactStats {
 	result := CompactStats{Enabled: d.compact != nil, LiveNodes: len(d.order)}
 	if d.compact != nil {
 		result.ColdRows = len(d.compact.rows)
+		result.OverlayEntries = len(d.nodes)
 	}
 	for _, n := range d.nodes {
 		if n != nil {
 			result.MaterializedNodes++
+		} else if result.Enabled {
+			result.Tombstones++
 		}
 	}
 	return result

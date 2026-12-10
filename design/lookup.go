@@ -138,7 +138,9 @@ func lookupZIPBytes(ctx context.Context, f *zip.File, limit int64) ([]byte, erro
 }
 
 // LookupArchiveRecord supports both legacy and packed native ZIP containers.
-// For packed archives it streams all bounded blocks and examines record IDs,
+// Version 3 selects one block via the declared sorted range index and
+// checks that block. Unread ranges are not independently proven. For v2
+// it streams all bounded blocks and examines record IDs,
 // decoding the selected record fully; no source/asset payload is inflated. Duplicate
 // IDs of the selected record, malformed block lengths and count mismatches
 // are rejected. Unrelated node semantics are not validated.
@@ -178,7 +180,7 @@ func LookupArchiveRecord(ctx context.Context, source io.ReaderAt, size int64, id
 		var limit int64
 		switch {
 		case f.Name == packedIndexName:
-			limit = 4096
+			limit = maxPackedIndexBytes
 		case index != nil && blocks[f.Name]:
 			limit = packedBlockBytes
 		default:
@@ -224,6 +226,39 @@ func LookupArchiveRecord(ctx context.Context, source io.ReaderAt, size int64, id
 	}
 	if index.NodeCount > limit {
 		return Node{}, false, errors.New("native node budget exceeded")
+	}
+	// All declared block members and advertised lengths must be present.
+	for i := 0; i < index.BlockCount; i++ {
+		f := entries[packedBlockName(i)]
+		if f == nil || f.UncompressedSize64 < 4 {
+			return Node{}, false, errors.New("missing or empty packed block")
+		}
+		if r := index.rangeAt(i); r != nil && f.UncompressedSize64 != uint64(r.Bytes) {
+			return Node{}, false, errors.New("indexed block length mismatch")
+		}
+	}
+	if index.ArchiveVersion == 3 {
+		at := index.blockForID(id)
+		if at < 0 {
+			return Node{}, false, nil
+		}
+		data, e := lookupZIPBytes(ctx, entries[packedBlockName(at)], packedBlockBytes)
+		if e != nil {
+			return Node{}, false, e
+		}
+		e = walkPackedRecords(ctx, data, index.rangeAt(at), func(raw []byte, key string) error {
+			if key != id {
+				return nil
+			}
+			var err error
+			result, err = parseLookupNode(raw, id, manifest)
+			found = err == nil
+			return err
+		})
+		if e != nil {
+			return Node{}, false, e
+		}
+		return result, found, nil
 	}
 	for i := 0; i < index.BlockCount; i++ {
 		if e = ctx.Err(); e != nil {

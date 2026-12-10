@@ -355,12 +355,16 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 	allowLoss := f.Bool("allow-loss", false, "explicitly permit reported unsupported data loss")
 	strictNative := f.Bool("strict-native", false, "reject sources outside independently editable native subset")
 	confirm := f.Bool("confirm-no-writer", false, "confirm no active GoFig writer before recovery")
+	indexedArchive := f.Bool("indexed-archive", false, "pack indexed v3 archive with direct block lookup")
 	legacyArchive := f.Bool("legacy-archive", false, "pack in the legacy one-record-per-entry ZIP format")
 	if e := parseFlags(f, args); e != nil {
 		return e
 	}
-	if *legacyArchive && cmd != "pack" {
-		return errors.New("--legacy-archive is only supported by pack")
+	if *legacyArchive && *indexedArchive {
+		return errors.New("archive modes are mutually exclusive")
+	}
+	if (*legacyArchive || *indexedArchive) && cmd != "pack" {
+		return errors.New("archive mode flags are only supported by pack")
 	}
 	if cmd == "recover" {
 		if *input == "" || !*confirm || *dest != "" {
@@ -380,11 +384,16 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 		if e != nil {
 			return e
 		}
-		if *legacyArchive {
+		if *legacyArchive || *indexedArchive {
 			if !strings.EqualFold(filepath.Ext(*dest), ".gofig") {
 				return errors.New("native archive output must end in .gofig")
 			}
-			e = publishFile(*dest, func(w io.Writer) error { return d.WriteLegacyArchive(ctx, w) })
+			e = publishFile(*dest, func(w io.Writer) error {
+				if *indexedArchive {
+					return d.WriteIndexedArchive(ctx, w)
+				}
+				return d.WriteLegacyArchive(ctx, w)
+			})
 		} else {
 			e = saveNative(ctx, d, *dest, cmd == "unpack")
 		}

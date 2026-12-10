@@ -282,3 +282,12 @@ representation remains default. For native editor integrations,
 `render.NewPatchSession` emits replacement PNG rectangles for supported
 opaque aligned rectangles and falls back to full redraw otherwise.
 See [measured scope and results](docs/performance/compact-model-and-patches.md).
+
+## Optional long-session and incremental preview APIs
+
+Compact editor hosts can call `RecompactIfNeeded` at a safe idle boundary
+to release materialized summaries. `gofig pack --indexed-archive` writes
+the opt-in V3 range-indexed archive. `Document.NewLayoutSession` reuses
+proven local layout islands; `render.NewPixelDeltaSession` emits exact
+changed pixels for complex frames after full rasterization. All retain
+conservative fallbacks. See [performance and scope](docs/performance/long-session-and-incremental.md).

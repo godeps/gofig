@@ -1,0 +1,16 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/preview
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkLayoutSessionText/fresh-4         	      50	   6540900 ns/op	  901891 B/op	    3539 allocs/op
+BenchmarkLayoutSessionText/fresh-4         	      50	   5644716 ns/op	  901886 B/op	    3539 allocs/op
+BenchmarkLayoutSessionText/fresh-4         	      50	   6556705 ns/op	  901886 B/op	    3539 allocs/op
+BenchmarkLayoutSessionText/fresh-4         	      50	   6643032 ns/op	  901998 B/op	    3539 allocs/op
+BenchmarkLayoutSessionText/fresh-4         	      50	   7281355 ns/op	  901885 B/op	    3539 allocs/op
+BenchmarkLayoutSessionText/session-4       	      50	   5445016 ns/op	  695806 B/op	    3029 allocs/op
+BenchmarkLayoutSessionText/session-4       	      50	   5601184 ns/op	  695808 B/op	    3029 allocs/op
+BenchmarkLayoutSessionText/session-4       	      50	   5687162 ns/op	  695805 B/op	    3029 allocs/op
+BenchmarkLayoutSessionText/session-4       	      50	   5611951 ns/op	  695805 B/op	    3029 allocs/op
+BenchmarkLayoutSessionText/session-4       	      50	   5624242 ns/op	  695805 B/op	    3029 allocs/op
+PASS
+ok  	github.com/godeps/gofig/preview	3.268s
