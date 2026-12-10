@@ -126,3 +126,15 @@ Normal non-PGO small-file CLI, 100 paired samples per case, separate CPU affinit
 | 1000 | 6.239 → 5.395 | 16.175 → 16.197 | 40.483 → 35.286 |
 
 All these absolute small-file latency budgets passed; 1-layer rename/save has a relative P95 regression on this shared-host run (10.874 → 12.415ms), so the full relative regression gate remains unresolved. We retain the memory-layout improvement and explicitly track the relative latency gate rather than claim that every operation is faster.
+
+## Release verification
+
+Retained source implementation 1fa8d12 (plus documentation-only commits):
+CGO_ENABLED=0 go test ./... passed; Linux amd64 go test -tags gofig_native
+-p 4 ./... passed using the validated 27-face test manifest and pinned
+Skia/Yoga dependencies. Go vet, go mod verify, and six pure CLI cross builds
+(Linux/macOS/Windows amd64/arm64) passed. Linux amd64 actual execution
+and optional PGO editable FIG round-trip smoke passed. Other-platform
+runtime acceptance remains distinct from cross-compilation. The original
+benchmark/compatibility goals in #5 remain tracked; a staged release is
+not a declaration of full issue completion.
