@@ -135,3 +135,12 @@ Fixed pure build 24d19d4 (native-only prototype does not affect pure CLI), same 
 | nuxtui | 2666.99 / 2898.68 | 2393.82 / 2470.33 | 606080 / 290560 |
 
 Large-fixture peak RSS results reproduced exactly. Small cases in the second run show significant shared-host tail noise (Slots >270ms for both commands); this run cannot establish an absolute or relative small P95 gate. The first 100-pair small experiment is also retained. Existing full query API and default full semantic validation are unchanged.
+
+## Release verification
+
+Full pure Go suite, Go Vet and module verification passed on 24d19d4;
+the subsequent renderer-only revert does not affect the pure build.
+Final Linux amd64 native full suite passed on c2b957b (exit 0), using
+the pinned Skia/Yoga environment and validated local font manifest.
+All six pure CLI platform builds passed; Linux amd64 execution passed.
+Non-Linux runtime and official Figma UI import remain unverified.
