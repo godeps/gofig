@@ -355,8 +355,12 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 	allowLoss := f.Bool("allow-loss", false, "explicitly permit reported unsupported data loss")
 	strictNative := f.Bool("strict-native", false, "reject sources outside independently editable native subset")
 	confirm := f.Bool("confirm-no-writer", false, "confirm no active GoFig writer before recovery")
+	legacyArchive := f.Bool("legacy-archive", false, "pack in the legacy one-record-per-entry ZIP format")
 	if e := parseFlags(f, args); e != nil {
 		return e
+	}
+	if *legacyArchive && cmd != "pack" {
+		return errors.New("--legacy-archive is only supported by pack")
 	}
 	if cmd == "recover" {
 		if *input == "" || !*confirm || *dest != "" {
@@ -376,7 +380,15 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 		if e != nil {
 			return e
 		}
-		if e = saveNative(ctx, d, *dest, cmd == "unpack"); e != nil {
+		if *legacyArchive {
+			if !strings.EqualFold(filepath.Ext(*dest), ".gofig") {
+				return errors.New("native archive output must end in .gofig")
+			}
+			e = publishFile(*dest, func(w io.Writer) error { return d.WriteLegacyArchive(ctx, w) })
+		} else {
+			e = saveNative(ctx, d, *dest, cmd == "unpack")
+		}
+		if e != nil {
 			return e
 		}
 		return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": *dest})

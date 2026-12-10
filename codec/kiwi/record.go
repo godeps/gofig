@@ -51,7 +51,7 @@ func (d *Definition) ScanRecordArrayWithCount(ctx context.Context, data []byte, 
 		if id == 0 {
 			break
 		}
-		field := d.byID[id]
+		field := d.fieldByID(id)
 		if field == nil {
 			return fmt.Errorf("Kiwi %s 中的字段 %d 未在文件 schema 中定义", d.name, id)
 		}
@@ -117,6 +117,9 @@ func (r *cursor) scanRecords(def *Definition, count uint32,
 }
 
 func (r *cursor) walk(def *Definition, depth int, visit func(*Field, []byte) error) error {
+	if visit == nil {
+		return r.skipRecord(def, depth)
+	}
 	if depth >= maxDepth {
 		return fmt.Errorf("%w: Kiwi %s 嵌套深度 %d", ErrLimit, def.name, depth)
 	}
@@ -137,7 +140,7 @@ func (r *cursor) walk(def *Definition, depth int, visit func(*Field, []byte) err
 		if id == 0 || err != nil {
 			return err
 		}
-		field := def.byID[id]
+		field := def.fieldByID(id)
 		if field == nil {
 			return fmt.Errorf("Kiwi %s 中的字段 %d 未在文件 schema 中定义", def.name, id)
 		}
@@ -201,7 +204,11 @@ func (r *cursor) skipValue(field *Field, depth int) error {
 		_, err := r.uint64()
 		return err
 	case typeFloat:
-		_, err := r.float32()
+		first, err := r.byte()
+		if err != nil || first == 0 {
+			return err
+		}
+		_, err = r.take(3)
 		return err
 	case typeString:
 		_, err := r.stringBytes()
@@ -211,7 +218,40 @@ func (r *cursor) skipValue(field *Field, depth int) error {
 			_, err := r.uint32()
 			return err
 		}
-		return r.walk(field.child, depth+1, nil)
+		return r.skipRecord(field.child, depth+1)
+	}
+}
+
+// skipRecord traverses a nested record that is not requested by a visitor.
+// It retains the exact schema, depth, container, array and cancellation checks.
+func (r *cursor) skipRecord(def *Definition, depth int) error {
+	if depth >= maxDepth {
+		return fmt.Errorf("%w: Kiwi %s 嵌套深度 %d", ErrLimit, def.name, depth)
+	}
+	if r.containers >= maxItems && (!r.document || r.containers >= maxDocumentItems) {
+		return fmt.Errorf("%w: Kiwi %s 容器数量超限", ErrLimit, def.name)
+	}
+	r.containers++
+	if def.kind == kindStruct {
+		for i := range def.fields {
+			if err := r.skip(&def.fields[i], depth); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for {
+		id, err := r.uint32()
+		if id == 0 || err != nil {
+			return err
+		}
+		field := def.fieldByID(id)
+		if field == nil {
+			return fmt.Errorf("Kiwi %s 中的字段 %d 未在文件 schema 中定义", def.name, id)
+		}
+		if err := r.skip(field, depth); err != nil {
+			return err
+		}
 	}
 }
 
@@ -263,7 +303,7 @@ func (f *Field) EnumNames(ctx context.Context, raw []byte, limit uint32) ([]stri
 		if err != nil {
 			return nil, err
 		}
-		item := f.child.byID[id]
+		item := f.child.fieldByID(id)
 		if item == nil {
 			return nil, fmt.Errorf("Kiwi 字段 %q 的枚举值 %d 未定义", f.Name, id)
 		}
@@ -351,7 +391,7 @@ func (r *cursor) scalar(f *Field) (any, error) {
 			return nil, err
 		}
 		value := EnumValue{ID: id}
-		if choice := f.child.byID[id]; choice != nil {
+		if choice := f.child.fieldByID(id); choice != nil {
 			value.Name = choice.Name
 		}
 		return value, nil

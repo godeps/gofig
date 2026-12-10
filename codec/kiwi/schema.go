@@ -36,11 +36,12 @@ type Schema struct {
 
 // Definition 是 schema 中的一种结构、消息或枚举。
 type Definition struct {
-	name   string
-	kind   byte
-	fields []Field
-	byID   map[uint32]*Field
-	byName map[string]*Field
+	name    string
+	kind    byte
+	fields  []Field
+	byID    map[uint32]*Field
+	denseID []*Field
+	byName  map[string]*Field
 }
 
 // Field 表示消息字段或结构成员。枚举成员也用它保存名称和值。
@@ -54,6 +55,16 @@ type Field struct {
 
 // DecodeSchema 从已解压的二进制 schema 解析字段名和类型。
 func DecodeSchema(ctx context.Context, data []byte) (*Schema, error) {
+	return decodeSchema(ctx, data, false)
+}
+
+// DecodeIndexedSchema compiles dense field dispatch for high-volume record
+// traversal. Small documents can skip this fixed schema preparation cost.
+func DecodeIndexedSchema(ctx context.Context, data []byte) (*Schema, error) {
+	return decodeSchema(ctx, data, true)
+}
+
+func decodeSchema(ctx context.Context, data []byte, indexed bool) (*Schema, error) {
 	r := cursor{ctx: ctx, data: data}
 	count, err := r.count(maxDefinitions)
 	if err != nil {
@@ -64,7 +75,7 @@ func DecodeSchema(ctx context.Context, data []byte) (*Schema, error) {
 	remaining := uint32(maxSchemaFields)
 	for i := range definitions {
 		def := &definitions[i]
-		if err := readDefinition(&r, def, remaining); err != nil {
+		if err := readDefinition(&r, def, remaining, indexed); err != nil {
 			return nil, fmt.Errorf("Kiwi 类型 %d: %w", i, err)
 		}
 		remaining -= uint32(len(def.fields))
@@ -96,7 +107,7 @@ func DecodeSchema(ctx context.Context, data []byte) (*Schema, error) {
 	return &schema, nil
 }
 
-func readDefinition(r *cursor, def *Definition, remaining uint32) error {
+func readDefinition(r *cursor, def *Definition, remaining uint32, indexed bool) error {
 	name, err := schemaName(r)
 	if err != nil {
 		return err
@@ -141,7 +152,31 @@ func readDefinition(r *cursor, def *Definition, remaining uint32) error {
 		}
 		def.byID[field.id] = field
 	}
+	// Compile a bounded dense dispatch table only for reasonably compact
+	// schemas. Sparse or huge field numbers retain the original map.
+	if indexed && len(def.byID) > 0 {
+		var largest uint32
+		for id := range def.byID {
+			largest = max(largest, id)
+		}
+		if largest < 4096 && uint64(largest)+1 <= uint64(len(def.byID))*4 {
+			def.denseID = make([]*Field, int(largest)+1)
+			for id, f := range def.byID {
+				def.denseID[id] = f
+			}
+		}
+	}
 	return nil
+}
+
+func (d *Definition) fieldByID(id uint32) *Field {
+	if d.denseID != nil {
+		if uint64(id) < uint64(len(d.denseID)) {
+			return d.denseID[id]
+		}
+		return nil
+	}
+	return d.byID[id]
 }
 
 func readSchemaField(r *cursor, field *Field) error {

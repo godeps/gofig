@@ -36,7 +36,7 @@ func InspectPages(ctx context.Context, archive *Archive) ([]PageSummary, error) 
 	if e != nil {
 		return nil, e
 	}
-	schema, e := kiwi.DecodeSchema(ctx, canvas.Schema)
+	schema, e := decodeCanvasSchema(ctx, canvas)
 	if e != nil {
 		return nil, e
 	}

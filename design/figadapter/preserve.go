@@ -149,9 +149,10 @@ func (f *fragments) capture(ctx context.Context, p codec.SourceParts, sha string
 }
 
 type fragmentReader struct {
-	objects map[string][]byte
-	used    map[string]bool
-	total   int64
+	open  func(string) (io.Reader, int64, bool)
+	count int
+	used  map[string]bool
+	total int64
 }
 
 func (r *fragmentReader) reader(ref fragmentRef, maxBytes int64) (io.Reader, error) {
@@ -161,13 +162,13 @@ func (r *fragmentReader) reader(ref fragmentRef, maxBytes int64) (io.Reader, err
 	var count int64
 	readers := make([]io.Reader, 0, len(ref.Digests))
 	for i, key := range ref.Digests {
-		b, ok := r.objects[key]
-		if !ok || len(b) == 0 || len(b) > fragmentBytes || i+1 < len(ref.Digests) && len(b) != fragmentBytes {
+		reader, size, ok := r.open(key)
+		if !ok || size == 0 || size > fragmentBytes || i+1 < len(ref.Digests) && size != fragmentBytes {
 			return nil, errors.New("missing or malformed fragment")
 		}
-		count += int64(len(b))
+		count += size
 		r.used[key] = true
-		readers = append(readers, bytes.NewReader(b))
+		readers = append(readers, reader)
 	}
 	if count != ref.Bytes {
 		return nil, errors.New("fragment length mismatch")
@@ -187,9 +188,9 @@ func (r *fragmentReader) blob(ref fragmentRef, max int64) ([]byte, error) {
 	_, e = io.ReadFull(rd, b)
 	return b, e
 }
-func reconstruct(ctx context.Context, d sourceDescriptor, objects map[string][]byte) (codec.SourceParts, error) {
+func reconstruct(ctx context.Context, d sourceDescriptor, objectCount int, open func(string) (io.Reader, int64, bool)) (codec.SourceParts, error) {
 	p := codec.SourceParts{Kind: d.Kind, Version: d.Version, ZIP: d.ZIP, Comment: d.Comment}
-	r := fragmentReader{objects: objects, used: map[string]bool{}}
+	r := fragmentReader{open: open, count: objectCount, used: map[string]bool{}}
 	var e error
 	if len(d.SourceSHA) != 64 || d.RecordCount < 1 || d.RecordCount > kiwi.MaxNodeRecords || len(d.Members) > 100000 || len(d.Extra) > 100000 {
 		return p, errors.New("invalid FIG source descriptor")
@@ -249,7 +250,7 @@ func reconstruct(ctx context.Context, d sourceDescriptor, objects map[string][]b
 		}
 		p.Members = append(p.Members, codec.SourceMember{Name: m.Name, Directory: m.Directory, Data: b})
 	}
-	if len(r.used) != len(objects) {
+	if len(r.used) != r.count {
 		return p, errors.New("unreferenced source fragments")
 	}
 	return p, nil
@@ -272,7 +273,6 @@ func coord(v float32, dimension bool) float32 {
 }
 func projection(ctx context.Context, source *codec.Document, fingerprint string) ([]design.Node, map[string]codec.ID, error) {
 	ids := source.Nodes()
-	original := make(map[codec.ID]codec.Node, len(ids))
 	order := make(map[codec.ID]int64, len(ids))
 	mapping := make(map[string]codec.ID, len(ids))
 	for _, id := range ids {
@@ -283,7 +283,6 @@ func projection(ctx context.Context, source *codec.Document, fingerprint string)
 		if !ok {
 			return nil, nil, errors.New("source node missing")
 		}
-		original[id] = n
 		for i, c := range n.Children {
 			order[c] = int64(i)
 		}
@@ -299,14 +298,17 @@ func projection(ctx context.Context, source *codec.Document, fingerprint string)
 		if id == root {
 			continue
 		}
-		src := original[id]
+		src, ok := source.Node(id)
+		if !ok {
+			return nil, nil, errors.New("source node missing")
+		}
 		key := identity(fingerprint + ":" + id.String())
 		parent := ""
 		kind := "FIG_RECORD"
 		if src.Kind == "CANVAS" && src.HasParent && src.Parent == root {
 			kind = "PAGE"
 		} else {
-			if _, ok := original[src.Parent]; src.HasParent && ok && src.Parent != root {
+			if src.HasParent && source.HasNode(src.Parent) && src.Parent != root {
 				parent = identity(fingerprint + ":" + src.Parent.String())
 			} else {
 				parent = detached
@@ -400,7 +402,7 @@ func ImportPreserving(ctx context.Context, source *codec.Document, fingerprint s
 // changes in the semantic projection. No original FIG file is embedded.
 func projectPreserving(ctx context.Context, doc *design.Document) (*codec.Document, Report, error) {
 	report := Report{Losses: []Loss{}, IDMapping: map[string]string{}, SourcePreserved: true, EditScope: "source-backed names, supported text, basic geometry/paint and new native layers; advanced source fields preserved"}
-	compat, objects := doc.CompatibilityData()
+	compat := doc.Metadata().Compatibility
 	if compat == nil {
 		return nil, report, errors.New("missing FIG compatibility descriptor")
 	}
@@ -411,7 +413,7 @@ func projectPreserving(ctx context.Context, doc *design.Document) (*codec.Docume
 	if doc.Metadata().DocumentID != identity(desc.SourceSHA) {
 		return nil, report, errors.New("source document identity mismatch")
 	}
-	parts, e := reconstruct(ctx, desc, objects)
+	parts, e := reconstruct(ctx, desc, len(compat.Digests), doc.OpenCompatibilityObject)
 	if e != nil {
 		return nil, report, e
 	}

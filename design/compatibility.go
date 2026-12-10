@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json/jsontext"
 	"errors"
+	"io"
 	"slices"
 )
 
@@ -123,4 +124,14 @@ func compatibleEdit(old, next Node) bool {
 	}
 	b, e := canonical(next)
 	return e == nil && bytes.Equal(a, b)
+}
+
+// OpenCompatibilityObject provides read-only streaming access to an immutable
+// source fragment, without cloning every fragment before projection.
+func (d *Document) OpenCompatibilityObject(id string) (io.Reader, int64, bool) {
+	b, ok := d.compatibilityObjects[id]
+	if !ok {
+		return nil, 0, false
+	}
+	return bytes.NewReader(b), int64(len(b)), true
 }

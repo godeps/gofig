@@ -104,3 +104,23 @@ fixtures tested: Slots (75 source records), Gold Preview (3519), Material3
 a separate gate. See [manifest schema](gofig-manifest.schema.json) and
 [node schema](gofig-node.schema.json); graph/reference/hash and edit-scope
 validation are performed by the Go engine in addition to structural schema.
+
+
+## Packed archive container version 2
+
+Large single-file GoFig archives (at least 4,096 logical node records) use
+bounded, sorted length-prefixed JSON blocks under node-blocks/ instead of
+one ZIP member and compression stream per node. archive.json identifies
+the physical container version (2), node encoding, record count and block
+count. Each record is the same canonical JSON as in the Git directory,
+prefixed with a little-endian uint32 byte length. Blocks contain complete
+records and are limited to 4 MiB plus the length prefix. The manifest's
+logical format/data versions and logical revision are unchanged.
+
+The reader supports both legacy per-node archives and packed archives,
+checks block lengths, exact counts, IDs, ZIP checksums and full graph
+validation, and rejects mixed or unknown container versions. Small
+documents retain the legacy path without block overhead. Git directory
+storage still uses one record per file; pack/unpack does not change the
+logical revision. For an older GoFig reader, use:
+`gofig pack --input project.gofig --output legacy.gofig --legacy-archive`.

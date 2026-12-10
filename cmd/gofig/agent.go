@@ -123,6 +123,7 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["revision"] = revision
 		result["formats"] = []string{"fig", "gofig"}
 		result["nativeFormatVersion"] = 1
+		result["nativeArchiveVersions"] = []int{1, 2}
 		result["nativeFormatExperimental"] = true
 		result["nativeModelTypes"] = []string{"PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT"}
 		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "native render uses derived in-memory FIG model", "native font weight editing not yet supported"}

@@ -82,6 +82,14 @@ func (d *Document) entries(ctx context.Context, emit func(string, []byte) error)
 // WriteArchive writes deterministic entries with no variable ZIP timestamps.
 // The caller publishes the output only after success.
 func (d *Document) WriteArchive(ctx context.Context, w io.Writer) error {
+	if len(d.nodes) >= packedArchiveThreshold {
+		return d.writePackedArchive(ctx, w)
+	}
+	return d.WriteLegacyArchive(ctx, w)
+}
+
+// WriteLegacyArchive emits one ZIP entry per logical node, for older readers.
+func (d *Document) WriteLegacyArchive(ctx context.Context, w io.Writer) error {
 	z := zip.NewWriter(w)
 	e := d.entries(ctx, func(name string, b []byte) error {
 		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
@@ -171,6 +179,57 @@ func entryLimit(name string) (int64, error) {
 	}
 	return 0, fmt.Errorf("invalid native entry %q", name)
 }
+
+// readExactEntry reads the validated declared length once and still checks
+// EOF and checksum errors, including errors returned with the final bytes.
+func readExactEntry(ctx context.Context, r io.Reader, size int64) ([]byte, error) {
+	if size < 0 || size > maxArchiveBytes {
+		return nil, errors.New("entry length exceeds limit")
+	}
+	data := make([]byte, int(size))
+	offset, empty := 0, 0
+	for offset < len(data) {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		n, e := r.Read(data[offset:])
+		offset += n
+		if e != nil {
+			if e == io.EOF && offset == len(data) {
+				return data, nil
+			}
+			if e == io.EOF {
+				return nil, io.ErrUnexpectedEOF
+			}
+			return nil, e
+		}
+		if n == 0 {
+			empty++
+			if empty >= 100 {
+				return nil, io.ErrNoProgress
+			}
+		} else {
+			empty = 0
+		}
+	}
+	var extra [1]byte
+	for range 100 {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		n, e := r.Read(extra[:])
+		if n != 0 {
+			return nil, errors.New("entry length mismatch")
+		}
+		if e == io.EOF {
+			return data, nil
+		}
+		if e != nil {
+			return nil, e
+		}
+	}
+	return nil, io.ErrNoProgress
+}
 func (l *loader) add(ctx context.Context, name string, size int64, r io.Reader) error {
 	if e := ctx.Err(); e != nil {
 		return e
@@ -182,7 +241,7 @@ func (l *loader) add(ctx context.Context, name string, size int64, r io.Reader) 
 	if size < 0 || size > limit || l.total+size > maxArchiveBytes || len(l.seen) >= maxEntries || l.seen[name] {
 		return errors.New("entry size/count/duplicate limit")
 	}
-	b, e := io.ReadAll(io.LimitReader(r, limit+1))
+	b, e := readExactEntry(ctx, r, size)
 	if e != nil {
 		return e
 	}
@@ -233,10 +292,50 @@ func OpenArchive(ctx context.Context, source io.ReaderAt, size int64) (*Document
 	if len(z.File) > maxEntries {
 		return nil, errors.New("archive entry count limit")
 	}
-	l := newLoader()
 	for _, f := range z.File {
 		if !f.Mode().IsRegular() || f.UncompressedSize64 > uint64(maxArchiveBytes) || (f.Method != zip.Store && f.Method != zip.Deflate) {
 			return nil, errors.New("invalid native archive entry")
+		}
+	}
+	index, e := readArchiveIndex(ctx, z.File)
+	if e != nil {
+		return nil, e
+	}
+	l := newLoader()
+	blocks := map[string]bool{}
+	if index != nil {
+		l.doc.nodes = make(map[string]Node, min(index.NodeCount, 65536))
+		for i := 0; i < index.BlockCount; i++ {
+			blocks[packedBlockName(i)] = false
+		}
+	}
+	for _, f := range z.File {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		if f.Name == packedIndexName {
+			continue
+		}
+		if index != nil {
+			if strings.HasPrefix(f.Name, "nodes/") {
+				return nil, errors.New("mixed legacy and packed node entries")
+			}
+			if seen, expected := blocks[f.Name]; expected {
+				if seen {
+					return nil, errors.New("duplicate packed block")
+				}
+				r, e := f.Open()
+				if e != nil {
+					return nil, e
+				}
+				e = l.addPackedBlock(ctx, f.Name, int64(f.UncompressedSize64), r, index.NodeCount)
+				r.Close()
+				if e != nil {
+					return nil, e
+				}
+				blocks[f.Name] = true
+				continue
+			}
 		}
 		if _, e = entryLimit(f.Name); e != nil {
 			return nil, e
@@ -251,6 +350,17 @@ func OpenArchive(ctx context.Context, source io.ReaderAt, size int64) (*Document
 			return nil, e
 		}
 	}
+	if index != nil {
+		if len(l.doc.nodes) != index.NodeCount {
+			return nil, errors.New("packed archive node count mismatch")
+		}
+		for _, seen := range blocks {
+			if !seen {
+				return nil, errors.New("missing packed block")
+			}
+		}
+	}
+
 	return l.finish(ctx)
 }
 func OpenDirectory(ctx context.Context, root string) (*Document, error) {

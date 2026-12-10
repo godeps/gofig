@@ -68,29 +68,42 @@ func (r *cursor) byte() (byte, error) {
 }
 
 func (r *cursor) uint32() (uint32, error) {
-	value, err := r.byte()
-	if err != nil || value < 128 {
-		return uint32(value), err
+	r.reads++
+	if r.reads&1023 == 1 {
+		if err := r.ctx.Err(); err != nil {
+			return 0, err
+		}
 	}
+	if r.offset >= len(r.data) {
+		return 0, io.ErrUnexpectedEOF
+	}
+	value := r.data[r.offset]
+	r.offset++
+	if value < 128 {
+		return uint32(value), nil
+	}
+	return r.uint32Tail(value)
+}
+func (r *cursor) uint32Tail(value byte) (uint32, error) {
 	result := uint32(value & 127)
 	for shift := uint(7); shift < 28; shift += 7 {
-		value, err = r.byte()
+		b, err := r.byte()
 		if err != nil {
 			return 0, err
 		}
-		result |= uint32(value&127) << shift
-		if value < 128 {
+		result |= uint32(b&127) << shift
+		if b < 128 {
 			return result, nil
 		}
 	}
-	value, err = r.byte()
+	b, err := r.byte()
 	if err != nil {
 		return 0, err
 	}
-	if value > 15 {
+	if b > 15 {
 		return 0, errors.New("无效的 Kiwi uint32")
 	}
-	return result | uint32(value)<<28, nil
+	return result | uint32(b)<<28, nil
 }
 
 // Kiwi 的 uint64 前八字节各占 7 位，第九字节可以占满 8 位。

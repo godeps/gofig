@@ -1,0 +1,26 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/design
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkPackedArchive/legacy/write-4         	       3	 283740788 ns/op	12141466 B/op	  170160 allocs/op
+BenchmarkPackedArchive/legacy/write-4         	       3	 273223752 ns/op	12123944 B/op	  170090 allocs/op
+BenchmarkPackedArchive/legacy/write-4         	       3	 293610557 ns/op	12123037 B/op	  170082 allocs/op
+BenchmarkPackedArchive/legacy/write-4         	       3	 301818366 ns/op	11764706 B/op	  170080 allocs/op
+BenchmarkPackedArchive/legacy/write-4         	       3	 288370671 ns/op	12122829 B/op	  170081 allocs/op
+BenchmarkPackedArchive/legacy/open-4          	       3	 188110159 ns/op	15738426 B/op	  230405 allocs/op
+BenchmarkPackedArchive/legacy/open-4          	       3	 198105672 ns/op	15706789 B/op	  230397 allocs/op
+BenchmarkPackedArchive/legacy/open-4          	       3	 191135274 ns/op	15725250 B/op	  230403 allocs/op
+BenchmarkPackedArchive/legacy/open-4          	       3	 174296642 ns/op	15723450 B/op	  230401 allocs/op
+BenchmarkPackedArchive/legacy/open-4          	       3	 194138897 ns/op	15753264 B/op	  230405 allocs/op
+BenchmarkPackedArchive/packed/write-4         	       3	  97097058 ns/op	 9535592 B/op	   50095 allocs/op
+BenchmarkPackedArchive/packed/write-4         	       3	  85782948 ns/op	 9535488 B/op	   50087 allocs/op
+BenchmarkPackedArchive/packed/write-4         	       3	 107983654 ns/op	 9894104 B/op	   50092 allocs/op
+BenchmarkPackedArchive/packed/write-4         	       3	  92892997 ns/op	 9894304 B/op	   50094 allocs/op
+BenchmarkPackedArchive/packed/write-4         	       3	 108341693 ns/op	 9893821 B/op	   50089 allocs/op
+BenchmarkPackedArchive/packed/open-4          	       3	  77084389 ns/op	 6761698 B/op	   60382 allocs/op
+BenchmarkPackedArchive/packed/open-4          	       3	  67642870 ns/op	 6746560 B/op	   60379 allocs/op
+BenchmarkPackedArchive/packed/open-4          	       3	  62071737 ns/op	 6746549 B/op	   60378 allocs/op
+BenchmarkPackedArchive/packed/open-4          	       3	  55135864 ns/op	 6744794 B/op	   60376 allocs/op
+BenchmarkPackedArchive/packed/open-4          	       3	  71587922 ns/op	 6746634 B/op	   60380 allocs/op
+PASS
+ok  	github.com/godeps/gofig/design	10.187s
