@@ -8,3 +8,5 @@
 6. Tag the module with Go semantic versioning (`v0.x.y` until the public API is stable). Publish release notes, checksums, native platform support and third-party notices.
 
 Never retag an existing version. A prepared-bundle semantic change requires a parser-version bump and new content-addressed artifacts; an SDK-only change does not.
+
+For a staged 0.x release explicitly approved by the maintainer, document the actual tested commits and outstanding gates in release notes, leave the parent issue open, and do not claim complete acceptance. See the [performance handbook](performance/README.md).

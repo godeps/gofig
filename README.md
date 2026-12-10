@@ -258,7 +258,7 @@ and `gofig import/export` for local model-independent workflows.
 `python3 scripts/build-native.py --target cli` builds the Linux native
 CLI when pinned native dependencies are available.
 See [native format](docs/native-format.md), [Agent skill](skills/gofig/SKILL.md)
-and [performance evidence](docs/performance/baseline.md).
+and [performance handbook](docs/performance/README.md), [performance evidence](docs/performance/issue5-perf3.md).
 Native v1 is experimental. Source-preserving imports retain complex FIG
 records and assets; arbitrary advanced-property editing, full performance
 gates and official Figma verification are not complete.
