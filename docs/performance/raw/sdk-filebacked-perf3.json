@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "method": "file-backed ReaderAt full SDK Open, independent processes, alternating A/B, warmed OS cache, 10 samples and 2 warmups per fixture",
+  "GOMAXPROCS": 4,
+  "cpuAffinity": [
+    76,
+    77,
+    78,
+    79
+  ],
+  "versions": {
+    "baseline": "09428f1",
+    "candidate": "19cdf62"
+  },
+  "fixtures": {
+    "material3": {
+      "sha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+      "versions": {
+        "baseline": {
+          "samples": [
+            {
+              "ns": 1428194110,
+              "peakRssKiB": 184320
+            },
+            {
+              "ns": 1333208654,
+              "peakRssKiB": 194560
+            },
+            {
+              "ns": 1382872320,
+              "peakRssKiB": 193920
+            },
+            {
+              "ns": 1281430745,
+              "peakRssKiB": 183040
+            },
+            {
+              "ns": 1347513428,
+              "peakRssKiB": 184960
+            },
+            {
+              "ns": 1557149181,
+              "peakRssKiB": 183680
+            },
+            {
+              "ns": 1566479049,
+              "peakRssKiB": 188800
+            },
+            {
+              "ns": 1437553784,
+              "peakRssKiB": 184320
+            },
+            {
+              "ns": 1421804883,
+              "peakRssKiB": 184960
+            },
+            {
+              "ns": 1439462950,
+              "peakRssKiB": 184320
+            }
+          ],
+          "p50Ms": 1424.9994965,
+          "peakRssKiBMedian": 184640.0
+        },
+        "candidate": {
+          "samples": [
+            {
+              "ns": 459647527,
+              "peakRssKiB": 159360
+            },
+            {
+              "ns": 449946282,
+              "peakRssKiB": 159360
+            },
+            {
+              "ns": 470348155,
+              "peakRssKiB": 160000
+            },
+            {
+              "ns": 450482959,
+              "peakRssKiB": 159360
+            },
+            {
+              "ns": 474031703,
+              "peakRssKiB": 159360
+            },
+            {
+              "ns": 464611799,
+              "peakRssKiB": 158720
+            },
+            {
+              "ns": 486514214,
+              "peakRssKiB": 160000
+            },
+            {
+              "ns": 493602326,
+              "peakRssKiB": 159360
+            },
+            {
+              "ns": 474840069,
+              "peakRssKiB": 160000
+            },
+            {
+              "ns": 493448615,
+              "peakRssKiB": 159360
+            }
+          ],
+          "p50Ms": 472.189929,
+          "peakRssKiBMedian": 159360.0
+        }
+      }
+    },
+    "nuxtui": {
+      "sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+      "versions": {
+        "baseline": {
+          "samples": [
+            {
+              "ns": 6584654623,
+              "peakRssKiB": 736640
+            },
+            {
+              "ns": 6697232217,
+              "peakRssKiB": 740480
+            },
+            {
+              "ns": 6476550154,
+              "peakRssKiB": 740480
+            },
+            {
+              "ns": 6405626196,
+              "peakRssKiB": 738560
+            },
+            {
+              "ns": 6710462799,
+              "peakRssKiB": 759040
+            },
+            {
+              "ns": 6507193583,
+              "peakRssKiB": 737280
+            },
+            {
+              "ns": 6423958992,
+              "peakRssKiB": 741120
+            },
+            {
+              "ns": 6578048904,
+              "peakRssKiB": 720000
+            },
+            {
+              "ns": 7579269182,
+              "peakRssKiB": 737920
+            },
+            {
+              "ns": 6663912276,
+              "peakRssKiB": 740480
+            }
+          ],
+          "p50Ms": 6581.3517635,
+          "peakRssKiBMedian": 739520.0
+        },
+        "candidate": {
+          "samples": [
+            {
+              "ns": 2692486800,
+              "peakRssKiB": 625920
+            },
+            {
+              "ns": 2402499351,
+              "peakRssKiB": 626560
+            },
+            {
+              "ns": 2600239829,
+              "peakRssKiB": 626560
+            },
+            {
+              "ns": 2745477850,
+              "peakRssKiB": 626560
+            },
+            {
+              "ns": 2706607668,
+              "peakRssKiB": 626560
+            },
+            {
+              "ns": 2522582150,
+              "peakRssKiB": 626560
+            },
+            {
+              "ns": 2503364160,
+              "peakRssKiB": 625920
+            },
+            {
+              "ns": 2722674148,
+              "peakRssKiB": 627200
+            },
+            {
+              "ns": 2583357161,
+              "peakRssKiB": 627840
+            },
+            {
+              "ns": 2688192285,
+              "peakRssKiB": 627200
+            }
+          ],
+          "p50Ms": 2644.216057,
+          "peakRssKiBMedian": 626560.0
+        }
+      }
+    }
+  }
+}

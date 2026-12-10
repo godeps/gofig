@@ -1,0 +1,126 @@
+# GoFig native format v1 (experimental)
+
+The GoFig semantic source is independent of a FIG archive. A directory and a
+`.gofig` ZIP represent the same logical records. Do not commit both as
+independent editable sources. The directory is the Git working format.
+
+```text
+poster.gofig/
+  manifest.json
+  nodes/ab/<32-lowercase-hex-node-id>.json
+  assets/sha256/12/<64-lowercase-hex-sha256>
+```
+
+Manifest: formatVersion=1, dataVersion=1, documentId (random stable 128-bit
+identity), requiredFeatures (empty for v1). Unknown required features or data
+versions fail closed; fig-records/v1 is a supported compatibility feature. Pages are PAGE records with no parent; every other record
+has a parent and nonnegative sibling order. Concurrent inserts with the same
+order are sorted by stable ID. Identity is independent of paths and names.
+Node records contain type/name/parent/order, local x/y/width/height, simple text
+and typography, solid fill or image SHA256, and optional namespaced extensions.
+Images are immutable original bytes, validated and content-addressed. New
+native IDs use random UUID-derived hex; FIG import IDs are deterministic for
+identical source bytes and source node identity. Source identity is also
+recorded in figOrigin. Independently modified external FIG files do not yet
+have a common native identity mapping.
+
+Canonical output uses deterministic JSON and sorted ZIP members without
+variable timestamps; the logical revision is independent of ZIP compression.
+Files are bounded and verified; ZIP member paths, duplicates, unknown schema
+members, cycles, missing assets, unsupported types and invalid values fail
+explicitly. Native record schema is experimental and is not a promise of
+complete Figma parity.
+
+## Supported subset
+
+PAGE, FRAME, GROUP, RECTANGLE, ELLIPSE and editable TEXT; translation/size,
+solid colors, original image fills and basic typography. Native editing,
+serialization and merge do not require a FIG intermediate file. FIG export
+and native rendering create a derived codec model in memory; native direct
+scene projection is a later optimization. The independent native subset does not directly model arbitrary
+vectors, complex effects, clipping/masks, layout constraints, component
+instances, variables, text runs or opaque Kiwi provenance. Strict independent-native import
+refuses unknown schemas and any reported losses; `--allow-loss` is an explicit
+opt-in and returns a compatibility report, including skipped data. It is not
+a lossless round trip for complex real designs. Official Figma import
+verification remains separate from GoFig reopening its own FIG output.
+
+## Git and transactions
+
+Store the directory, not the ZIP, in Git. Ignore `.gofig-state` and
+`.gofig-txn/` (also for nested design directories). Git metadata is excluded
+from canonical file contents. A fresh save never replaces an existing path.
+`apply --in-place` requires a native directory: it checks the source logical
+revision under an exclusive transaction directory, journals old/new bytes,
+updates only changed records and verifies the resulting revision. A
+generation marker detects a concurrent GoFig write across a read; interrupted
+transactions block readers. External Git writes must not run concurrently
+with GoFig. To recover after establishing that no writer is live:
+`gofig recover --input poster.gofig --confirm-no-writer`.
+The journal covers process interruption, not power-loss durability on all
+filesystems. Runtime Windows/macOS journal behavior remains unverified.
+
+Semantic three-way merge uses stable node IDs, individual fields, and an
+atomic parent/order placement unit. The extension object is conservative
+and atomic. Concurrent independent adds are retained; same-field edits and
+delete/update conflict explicitly. A globally invalid merged graph is
+rejected. Content-addressed assets are retained until a separate explicit GC
+operation exists. A resolution JSON object maps `<nodeId>.<field>` to
+`ours` or `theirs`. GoFig does not install Git config or automatically
+commit/push. A real two-worktree Linux smoke test on 0a153be successfully merged independent name/text changes to the same node; each branch changed exactly one JSON record. The broader conflict matrix and runtime verification on other platforms remain outstanding.
+
+## Source-preserving imports
+
+Complex external FIG documents now default to a compatibility-backed native
+document. The compatibility object in manifest.json names the required
+fig-records/v1 feature and a content-addressed descriptor. Raw Kiwi records
+are serialized in bounded length-prefixed chunks; the original schema,
+top-level message skeleton, extra chunks and archive member bytes are stored
+separately under extensions/fig/<prefix>/<sha256>. No complete FIG file is
+embedded. The source chunks are immutable and verified by SHA256.
+
+All live source records are projected with stable IDs. Unmapped kinds use
+FIG_RECORD with original kind and identity in figOrigin. Native edits are
+applied as overrides against the retained original records during export.
+Supported source-backed operations include names, supported text, basic
+geometry/solid or image fills, and adding independently editable native
+layers. The codec checks derived geometry; unsafe source record deletion,
+reparenting, complex property changes or unrepresented dependent layout
+changes fail explicitly. New native layers use the same independent stable
+IDs and may merge across branches. Existing FIG-only SDK/canvas advanced
+editing remains available; this does not claim arbitrary advanced-property
+editing in native format.
+
+`gofig import --strict-native` requires the fully mapped subset.
+`--allow-loss` is a separate explicit conversion mode and is not combined
+with strict-native. Default compatibility mode retains source content,
+not byte-identical original ZIP compression metadata. The native format
+does not store a second editable FIG file.
+
+Source preservation regression tests compare decoded schema, message
+skeleton, every raw record, extra chunks and all archive members. Real
+fixtures tested: Slots (75 source records), Gold Preview (3519), Material3
+(87237), NuxtUI (315274). Official Figma UI import verification remains
+a separate gate. See [manifest schema](gofig-manifest.schema.json) and
+[node schema](gofig-node.schema.json); graph/reference/hash and edit-scope
+validation are performed by the Go engine in addition to structural schema.
+
+
+## Packed archive container version 2
+
+Large single-file GoFig archives (at least 4,096 logical node records) use
+bounded, sorted length-prefixed JSON blocks under node-blocks/ instead of
+one ZIP member and compression stream per node. archive.json identifies
+the physical container version (2), node encoding, record count and block
+count. Each record is the same canonical JSON as in the Git directory,
+prefixed with a little-endian uint32 byte length. Blocks contain complete
+records and are limited to 4 MiB plus the length prefix. The manifest's
+logical format/data versions and logical revision are unchanged.
+
+The reader supports both legacy per-node archives and packed archives,
+checks block lengths, exact counts, IDs, ZIP checksums and full graph
+validation, and rejects mixed or unknown container versions. Small
+documents retain the legacy path without block overhead. Git directory
+storage still uses one record per file; pack/unpack does not change the
+logical revision. For an older GoFig reader, use:
+`gofig pack --input project.gofig --output legacy.gofig --legacy-archive`.

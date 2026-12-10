@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync"
 
 	"github.com/godeps/gofig/codec/kiwi"
 )
@@ -51,8 +52,15 @@ type LayerSpec struct {
 	bindings   *createdBindings
 }
 
+// The embedded compressed schema is immutable; parsed schema definitions
+// remain per-document because Field pointers are exposed to visitors.
+var defaultCompressedSchema = sync.OnceValues(func() ([]byte, error) { return deflateSchema(defaultSchema) })
+
 // NewDocument 使用项目固定的 schema 创建包含一个可见页面的 FIG 文档。
 func NewDocument(ctx context.Context, pageName string) (*Document, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	schema, err := kiwi.DecodeSchema(ctx, defaultSchema)
 	if err != nil {
 		return nil, err
@@ -65,10 +73,14 @@ func NewDocument(ctx context.Context, pageName string) (*Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	schemaDeflated, err := deflateSchema(defaultSchema)
+	schemaDeflated, err := defaultCompressedSchema()
 	if err != nil {
 		return nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	data, err := message.Build(ctx, map[string]any{
 		"type": "NODE_CHANGES", "sessionID": uint32(0), "ackID": uint32(0),
 		"nodeChanges": []any{}, "blobs": []any{},

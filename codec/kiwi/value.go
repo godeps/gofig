@@ -100,7 +100,7 @@ func (r *valueReader) record(def *Definition, depth int) (map[string]any, error)
 		if err != nil || id == 0 {
 			return result, err
 		}
-		field := def.byID[id]
+		field := def.fieldByID(id)
 		if field == nil {
 			return nil, fmt.Errorf("Kiwi %s 中的字段 %d 未在文件 schema 中定义", def.name, id)
 		}

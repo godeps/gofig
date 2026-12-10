@@ -75,7 +75,8 @@ def main():
     parser.add_argument("--cxx", default="/usr/bin/g++")
     parser.add_argument("--test-font", type=Path)
     parser.add_argument("--race", action="store_true")
-    parser.add_argument("--output", type=Path, default=ROOT / "bin/gofig-canvas")
+    parser.add_argument("--target",choices=("canvas","cli"),default="canvas")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     arch = SKIA_ASSETS.get(platform.machine())
     if platform.system() != "Linux" or arch is None:
@@ -128,11 +129,11 @@ def main():
             go_command.append("-race")
         go_command += ["./..."]
     else:
-        destination = args.output.resolve()
+        destination = (args.output or ROOT / ("bin/gofig" if args.target=="cli" else "bin/gofig-canvas")).resolve()
         destination.parent.mkdir(parents=True, exist_ok=True)
         go_command = [
             args.go, "build", "-trimpath", "-tags", "gofig_native", "-ldflags=" + args.ldflags,
-            "-o", destination, "./cmd/gofig-canvas",
+            "-o", destination, "./cmd/gofig" if args.target=="cli" else "./cmd/gofig-canvas",
         ]
     subprocess.run(go_command, cwd=ROOT, env=env, check=True)
 

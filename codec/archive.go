@@ -21,11 +21,12 @@ const (
 
 // Archive 按需读取 FIG 归档。调用期间必须保持底层 ReaderAt 可读且内容不变。
 type Archive struct {
-	source  io.ReaderAt
-	size    int64
-	zip     *zip.Reader
-	members map[string]*zip.File
-	canvas  *zip.File
+	source       io.ReaderAt
+	size         int64
+	zip          *zip.Reader
+	members      map[string]*zip.File
+	canvas       *zip.File
+	sourceCanvas *Canvas
 }
 
 // OpenArchive 查找标准、旧版或裸 FIG 画布并检查归档目录的大小和命名。
@@ -121,6 +122,12 @@ func legacyCanvasName(name string) bool {
 
 // ReadCanvas 解压画布和 schema。图像等资源可单独读取。
 func (a *Archive) ReadCanvas(ctx context.Context) (*Canvas, error) {
+	if a.sourceCanvas != nil {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		return a.sourceCanvas, nil
+	}
 	if a.zip == nil {
 		return readCanvas(ctx, io.NewSectionReader(a.source, 0, a.size), a.size)
 	}

@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "baseline": "09428f1",
+  "candidate": "ec3c027",
+  "fixture": "layers-1000.fig",
+  "operations": 100,
+  "method": "old same-process SDK direct edits + single write versus candidate SDK transaction + single write, alternating 20 independent 1x runs; io.Discard",
+  "results": {
+    "baseline": [
+      {
+        "ns": 21362801,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 18259139,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 18028585,
+        "bytes": 5264824,
+        "allocs": 23412
+      },
+      {
+        "ns": 18180089,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 18632487,
+        "bytes": 5264824,
+        "allocs": 23412
+      },
+      {
+        "ns": 18453555,
+        "bytes": 5270304,
+        "allocs": 23419
+      },
+      {
+        "ns": 18831825,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 17584828,
+        "bytes": 5264984,
+        "allocs": 23413
+      },
+      {
+        "ns": 17511760,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 21949511,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 17771804,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 20868909,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 17174238,
+        "bytes": 5270304,
+        "allocs": 23419
+      },
+      {
+        "ns": 18598544,
+        "bytes": 5270464,
+        "allocs": 23420
+      },
+      {
+        "ns": 17165920,
+        "bytes": 5270304,
+        "allocs": 23419
+      },
+      {
+        "ns": 16961176,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 18380083,
+        "bytes": 5270144,
+        "allocs": 23418
+      },
+      {
+        "ns": 23414627,
+        "bytes": 5270304,
+        "allocs": 23419
+      },
+      {
+        "ns": 16872284,
+        "bytes": 5270304,
+        "allocs": 23419
+      },
+      {
+        "ns": 18949483,
+        "bytes": 5270144,
+        "allocs": 23418
+      }
+    ],
+    "candidate": [
+      {
+        "ns": 22139500,
+        "bytes": 12151096,
+        "allocs": 23394
+      },
+      {
+        "ns": 18494736,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 16754087,
+        "bytes": 12151192,
+        "allocs": 23395
+      },
+      {
+        "ns": 16845809,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 16815095,
+        "bytes": 12145872,
+        "allocs": 23389
+      },
+      {
+        "ns": 17496664,
+        "bytes": 12151192,
+        "allocs": 23395
+      },
+      {
+        "ns": 25375664,
+        "bytes": 12151240,
+        "allocs": 23395
+      },
+      {
+        "ns": 23509992,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 16900524,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 16973852,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 15976044,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 18184012,
+        "bytes": 12151368,
+        "allocs": 23396
+      },
+      {
+        "ns": 17991894,
+        "bytes": 12151192,
+        "allocs": 23395
+      },
+      {
+        "ns": 16312770,
+        "bytes": 12145760,
+        "allocs": 23388
+      },
+      {
+        "ns": 16789405,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 17463338,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 16199665,
+        "bytes": 12151080,
+        "allocs": 23394
+      },
+      {
+        "ns": 16216295,
+        "bytes": 12151240,
+        "allocs": 23395
+      },
+      {
+        "ns": 17341112,
+        "bytes": 12151096,
+        "allocs": 23394
+      },
+      {
+        "ns": 16441311,
+        "bytes": 12145872,
+        "allocs": 23389
+      }
+    ]
+  }
+}

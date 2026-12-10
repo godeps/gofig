@@ -93,7 +93,7 @@ func (d *Definition) walkReplacements(ctx context.Context, raw []byte, changing 
 		if id == 0 {
 			break
 		}
-		field := d.byID[id]
+		field := d.fieldByID(id)
 		if field == nil {
 			return fmt.Errorf("Kiwi %s 中的字段 %d 未在文件 schema 中定义", d.name, id)
 		}

@@ -16,7 +16,11 @@ type EllipseArc struct {
 }
 
 func readNode(ctx context.Context, fields []kiwi.EncodedField) (*Node, bool, error) {
-	node := &Node{PointCount: 5, StarInnerRadius: .38, Visible: true, Opacity: 1, StrokeWeight: 1, StrokeAlign: "CENTER", StrokeJoin: "MITER",
+	return readNodeInto(ctx, fields, new(Node))
+}
+
+func readNodeInto(ctx context.Context, fields []kiwi.EncodedField, node *Node) (*Node, bool, error) {
+	*node = Node{PointCount: 5, StarInnerRadius: .38, Visible: true, Opacity: 1, StrokeWeight: 1, StrokeAlign: "CENTER", StrokeJoin: "MITER",
 		Transform: [6]float32{1, 0, 0, 0, 1, 0}}
 	var hasID bool
 	var phase string
@@ -337,15 +341,7 @@ func readEnum(ctx context.Context, field *kiwi.Field, raw []byte) (string, error
 }
 
 func readScalar[T any](ctx context.Context, field *kiwi.Field, raw []byte) (T, error) {
-	var zero T
-	value, err := field.Scalar(ctx, raw)
-	if err != nil {
-		return zero, err
-	}
-	if result, ok := value.(T); ok {
-		return result, nil
-	}
-	return zero, fmt.Errorf("Kiwi 值类型不符: %T", value)
+	return kiwi.ReadScalar[T](ctx, field, raw)
 }
 
 // NativeMaskSupported 表示当前画布支持该源图层的蒙版类型。
