@@ -24,7 +24,7 @@ func (d *Document) occurrenceLayoutTarget(ctx context.Context, path string) (*oc
 	if !ok || err != nil || relative == "" || len(path) > 8192 {
 		return nil, errors.New("实例子层路径无效")
 	}
-	for layer := d.nodes[id]; layer != nil; layer = d.nodes[layer.Parent] {
+	for layer := d.nodeRef(id); layer != nil; layer = d.nodeRef(layer.Parent) {
 		if layoutEditProtected(layer) {
 			return nil, errors.New("实例放置或其父级不可编辑")
 		}
@@ -254,7 +254,7 @@ func (d *Document) measureOccurrenceStack(
 		}
 	}
 	if node.Stack.Flow == "" || node.Stack.Flow == "AUTO" {
-		node.Stack.Flow = d.layoutFlow(d.nodes[current.root().node.Parent])
+		node.Stack.Flow = d.layoutFlow(d.nodeRef(current.root().node.Parent))
 	}
 	// 与插槽排版一样，场景布局不读取归档的 bordersTakeSpace。
 	if node.Stack.unsupportedReflow == "bordersTakeSpace" {
@@ -382,7 +382,7 @@ func (d *Document) writeOccurrenceLayout(
 	if err := d.writeOccurrenceLayoutCaches(ctx, owner, caches); err != nil {
 		return err
 	}
-	physical := d.nodes[id]
+	physical := d.nodeRef(id)
 	saved, err := d.node.Rewrite(ctx, d.records[physical.recordIndex], map[string][]byte{"symbolData": symbol})
 	if err != nil {
 		return err
@@ -396,7 +396,7 @@ func (d *Document) writeOccurrenceLayoutCaches(
 	owner *occurrenceLayoutNode,
 	caches map[string]*occurrenceLayoutNode,
 ) error {
-	physical := d.nodes[owner.node.ID]
+	physical := d.nodeRef(owner.node.ID)
 	if _, resized := caches[owner.Path]; resized {
 		if err := d.resizeOccurrenceLayoutRoot(ctx, owner); err != nil {
 			return err
@@ -436,8 +436,8 @@ func (d *Document) writeOccurrenceLayoutCaches(
 }
 
 func (d *Document) resizeOccurrenceLayoutRoot(ctx context.Context, root *occurrenceLayoutNode) error {
-	physical := d.nodes[root.node.ID]
-	if parent := d.nodes[physical.Parent]; parent != nil && (parent.IsFittedGroup() ||
+	physical := d.nodeRef(root.node.ID)
+	if parent := d.nodeRef(physical.Parent); parent != nil && (parent.IsFittedGroup() ||
 		parent.autoLayout() && !physical.LayoutAbsolute) {
 		return errors.New("实例布局会重排放置外的父级")
 	}
@@ -451,7 +451,7 @@ func (d *Document) checkOccurrenceLayoutEdit(
 	caches map[string]*occurrenceLayoutNode,
 ) error {
 	seen := 0
-	err := d.walkInstance(ctx, *d.nodes[owner.node.ID], func(layer InstanceOccurrence, children func() error) error {
+	err := d.walkInstance(ctx, *d.nodeRef(owner.node.ID), func(layer InstanceOccurrence, children func() error) error {
 		expected := caches[layer.Path]
 		if layer.Path == target.Path {
 			expected = target

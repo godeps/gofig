@@ -11,7 +11,7 @@ import (
 
 // DeclareDesignContainer 将新建且已经完成子项布局的 Frame 写为原生区域、组件、组件集或组件实例。
 func (d *Document) DeclareDesignContainer(ctx context.Context, id ID, kind string, definition *ID, exposed bool) error {
-	n := d.nodes[id]
+	n := d.nodeRef(id)
 	if n == nil || n.Kind != "FRAME" {
 		return errors.New("原生组件或区域要求已经创建的 Frame")
 	}
@@ -22,7 +22,7 @@ func (d *Document) DeclareDesignContainer(ctx context.Context, id ID, kind strin
 	case "COMPONENT_SET":
 		fields["isStateGroup"] = true
 	case "INSTANCE":
-		if definition == nil || d.nodes[*definition] == nil || d.nodes[*definition].Kind != "SYMBOL" || d.Within(*definition, id) || len(n.Children) != 0 {
+		if definition == nil || d.nodeRef(*definition) == nil || d.nodeRef(*definition).Kind != "SYMBOL" || d.Within(*definition, id) || len(n.Children) != 0 {
 			return errors.New("实例来源必须是有效且不包含自身的主组件")
 		}
 		fields["type"] = "INSTANCE"
@@ -65,7 +65,7 @@ func (d *Document) defineVariantAxes(ctx context.Context, set *Node) error {
 	axes := make(map[string]*variantAxis)
 	var ordered []*variantAxis
 	for _, id := range set.Children {
-		n := d.nodes[id]
+		n := d.nodeRef(id)
 		if n.Kind != "SYMBOL" {
 			continue
 		}
@@ -144,7 +144,7 @@ func (d *Document) AssignInstanceSwap(ctx context.Context, instance, property, t
 		return errors.New("组件属性不是实例替换")
 	}
 	return d.Edit(func(doc *Document) error {
-		idx := doc.nodes[instance].recordIndex
+		idx := doc.nodeRef(instance).recordIndex
 		updated, err := doc.patchComponentAssignment(ctx, doc.records[idx], property, map[string]any{"guidValue": encodeID(target)})
 		if err != nil {
 			return err

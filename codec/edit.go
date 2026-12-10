@@ -31,8 +31,10 @@ func (d *Document) edit(apply func(*Document) error, detached bool) error {
 	draft.generatedAppearance = maps.Clone(d.generatedAppearance)
 	if detached {
 		// 快照在本次调用后仍可能与源文档同时存在。
-		for id := range draft.nodes {
-			draft.mutableNode(id)
+		for id, node := range draft.nodes {
+			if node != nil {
+				draft.mutableNode(id)
+			}
 		}
 	}
 	if err := apply(&draft); err != nil {
@@ -45,7 +47,7 @@ func (d *Document) edit(apply func(*Document) error, detached bool) error {
 
 // mutableNode 在当前事务第一次改写该图层前复制它。原始编码通过替换切片项写入。
 func (d *Document) mutableNode(id ID) *Node {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || d.sharedNodes == nil || d.sharedNodes[id] != node {
 		return node
 	}
@@ -129,7 +131,7 @@ func (d *Document) SetText(ctx context.Context, id ID, content string) error {
 	if err != nil {
 		return err
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return err
 	}
 	d.records[node.recordIndex] = patched

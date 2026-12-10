@@ -58,6 +58,24 @@ func Open(ctx context.Context, source io.ReaderAt, size int64) (*Document, error
 	return &Document{model: doc}, nil
 }
 
+// OpenCompact loads a fully validated editable document into a compact
+// immutable source model with a materialized-node overlay. It is opt-in;
+// workloads touching most nodes may benefit from the ordinary Open path.
+func OpenCompact(ctx context.Context, source io.ReaderAt, size int64) (*Document, error) {
+	archive, e := figcodec.OpenArchive(source, size)
+	if e != nil {
+		return nil, e
+	}
+	d, e := figcodec.OpenCompactDocument(ctx, archive)
+	if e != nil {
+		return nil, e
+	}
+	return &Document{model: d}, nil
+}
+
+// CompactStats reports how many nodes are materialized in the edit overlay.
+func (d *Document) CompactStats() figcodec.CompactStats { return d.model.CompactStats() }
+
 // LookupLayer reads a selected FIG layer using the read-only structural scan.
 // The returned count is the number of live nodes. Unlike Open, it does not
 // perform full semantic decoding of unrelated nodes.

@@ -42,7 +42,7 @@ func (d *Document) SetCreatedInlineText(
 	runs []InlineTextRun,
 	paragraphs []InlineTextParagraph,
 ) (bool, error) {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Kind != "TEXT" {
 		return false, errors.New("字符样式要求新建的 FIG 文字图层")
 	}
@@ -142,7 +142,7 @@ func (d *Document) SetCreatedInlineText(
 	if err := validateTextStyleIDs(node.Text, source, TextStyleTable(source)); err != nil {
 		return false, err
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return false, err
 	}
 	if err := d.patchFields(ctx, node, map[string]any{"textData": source}); err != nil {

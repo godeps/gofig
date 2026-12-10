@@ -76,7 +76,7 @@ func (d *Document) SetTextTypography(ctx context.Context, id ID, size, weight *f
 	if err != nil {
 		return err
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return fmt.Errorf("修改文字尺寸: %w", err)
 	}
 	d.records[node.recordIndex], d.edited = patched, true

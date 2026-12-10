@@ -113,7 +113,7 @@ func (r *instancePathResolver) slotCachePath(ctx context.Context, geometry Insta
 	if !reflect.ValueOf(cache).IsZero() {
 		return false, nil
 	}
-	owner, original := d.nodes[geometry.Owner], d.nodes[missing.id]
+	owner, original := d.nodeRef(geometry.Owner), d.nodeRef(missing.id)
 	if owner == nil || original == nil || original.Kind != "FRAME" {
 		return false, nil
 	}
@@ -139,14 +139,14 @@ func (r *instancePathResolver) slotCachePath(ctx context.Context, geometry Insta
 		return false, nil
 	}
 	if len(edit.Path) == 1 {
-		previous := d.nodes[original.Parent]
-		active := d.nodes[geometry.Definition]
-		return previous != nil && active != nil && active.HasParent && previous.Kind == "SYMBOL" && previous.ID != active.ID && previous.Parent == active.Parent && d.nodes[active.Parent] != nil && d.nodes[active.Parent].ComponentSet, nil
+		previous := d.nodeRef(original.Parent)
+		active := d.nodeRef(geometry.Definition)
+		return previous != nil && active != nil && active.HasParent && previous.Kind == "SYMBOL" && previous.ID != active.ID && previous.Parent == active.Parent && d.nodeRef(active.Parent) != nil && d.nodeRef(active.Parent).ComponentSet, nil
 	}
 	if len(edit.Path) != 3 || edit.Path[1] != owner.ID || !d.Within(geometry.Definition, edit.Path[2]) {
 		return false, nil
 	}
-	parent := d.nodes[owner.Parent]
+	parent := d.nodeRef(owner.Parent)
 	if parent == nil || !parent.IsSlotContent {
 		return false, nil
 	}

@@ -144,7 +144,7 @@ func validCreatedGridTrack(track GridTrack) bool {
 }
 
 func (d *Document) encodeCreatedGridCell(ctx context.Context, parent ID, cell GridCell, fields map[string]any) error {
-	node := d.nodes[parent]
+	node := d.nodeRef(parent)
 	if node == nil || node.Stack.Direction != "GRID" {
 		return errors.New("FIG 网格锚点需要网格父容器")
 	}

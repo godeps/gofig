@@ -127,7 +127,8 @@ type Document struct {
 	blobs             [][]byte
 	sourceBlobCount   int
 	nodes             map[ID]*Node
-	sharedNodes       map[ID]*Node // 事务起点的只读索引，首次写入时复制记录概要。
+	compact           *compactStore // immutable source summaries, present in opt-in compact mode
+	sharedNodes       map[ID]*Node  // 事务起点的只读索引，首次写入时复制记录概要。
 	order             []ID
 	root              ID
 	pages             []ID
@@ -153,6 +154,17 @@ func decodeCanvasSchema(ctx context.Context, canvas *Canvas) (*kiwi.Schema, erro
 
 // OpenDocument 加载文档目录、图层索引及常见属性。
 func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
+	return openDocument(ctx, archive, false)
+}
+
+// OpenCompactDocument performs complete semantic decoding and structural
+// validation, retaining compact summaries and an initially empty edit overlay.
+// It is opt-in; ordinary OpenDocument retains its existing representation.
+func OpenCompactDocument(ctx context.Context, archive *Archive) (*Document, error) {
+	return openDocument(ctx, archive, true)
+}
+
+func openDocument(ctx context.Context, archive *Archive, compact bool) (*Document, error) {
 	canvas, err := archive.ReadCanvas(ctx)
 	if err != nil {
 		return nil, err
@@ -167,6 +179,7 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 	}
 	doc := &Document{archive: archive, canvas: canvas, message: message, nodes: make(map[ID]*Node)}
 	var decoder *nodeDecoder
+	var stacks map[stackBits]*StackLayout
 	commit := func(raw []byte, node *Node, removed bool, err error) error {
 		index := len(doc.records)
 		doc.records = append(doc.records, raw)
@@ -179,11 +192,15 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 		if removed {
 			return nil
 		}
-		if doc.nodes[node.ID] != nil {
+		if doc.HasNode(node.ID) {
 			return fmt.Errorf("FIG 图层 ID 重复: %s", node.ID)
 		}
 		node.recordIndex = index
-		doc.nodes[node.ID] = node
+		if doc.compact != nil {
+			doc.compact.add(node, stacks)
+		} else {
+			doc.nodes[node.ID] = node
+		}
 		doc.order = append(doc.order, node.ID)
 		if node.Kind == "CONNECTOR" {
 			doc.connectorIDs = append(doc.connectorIDs, node.ID)
@@ -199,8 +216,14 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 		hint := min(int(count), max(65536, len(canvas.Data)/64))
 		doc.records = make([][]byte, 0, hint)
 		doc.order = make([]ID, 0, hint)
-		doc.nodes = make(map[ID]*Node, hint)
-		decoder = newNodeDecoder(ctx, count, commit)
+		if compact {
+			doc.nodes = make(map[ID]*Node)
+			doc.compact = newCompactStore(hint)
+			stacks = make(map[stackBits]*StackLayout)
+		} else {
+			doc.nodes = make(map[ID]*Node, hint)
+		}
+		decoder = newNodeDecoder(ctx, count, compact, commit)
 	}, func(def *kiwi.Definition, raw []byte, fields []kiwi.EncodedField) error {
 		doc.node = def
 		if decoder != nil {
@@ -244,6 +267,12 @@ func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
 		}
 	}
 	doc.sourceBlobCount = len(doc.blobs)
+	if doc.compact != nil {
+		if err := doc.linkCompactHierarchy(ctx); err != nil {
+			return nil, err
+		}
+		return doc, nil
+	}
 	if err := doc.linkHierarchy(ctx); err != nil {
 		return nil, err
 	}
@@ -285,49 +314,67 @@ func (d *Document) CanvasFormat() (Kind, uint32, []byte) {
 
 // VisitFields 读取一条源记录的字段，回调中的字节切片为只读。
 func (d *Document) VisitFields(ctx context.Context, id ID, visit func(*kiwi.Field, []byte) error) error {
-	node := d.nodes[id]
-	if node == nil {
+	index, ok := d.compactRecordIndex(id)
+	if !ok {
 		return fmt.Errorf("FIG 图层不存在: %s", id)
 	}
-	return d.node.Visit(ctx, d.records[node.recordIndex], visit)
+	return d.node.Visit(ctx, d.records[index], visit)
 }
 
 // HasNode tests source node membership without copying its summary.
-func (d *Document) HasNode(id ID) bool { return d.nodes[id] != nil }
+func (d *Document) HasNode(id ID) bool {
+	n, ok := d.nodes[id]
+	if ok {
+		return n != nil
+	}
+	return d.compact != nil && d.compact.get(id) != nil
+}
 
 // Node 返回指定记录的概要副本。
 func (d *Document) Node(id ID) (Node, bool) {
-	node := d.nodes[id]
-	if node == nil {
+	node, ok := d.nodeValue(id)
+	if !ok {
 		return Node{}, false
 	}
-	view := *node
-	view.Children = slices.Clone(node.Children)
-	view.FontFeatures = slices.Clone(node.FontFeatures)
-	view.FontAxes = slices.Clone(node.FontAxes)
-	view.SizeLimits = node.SizeLimits.clone()
-	if node.TargetAspectRatio != nil {
-		target := *node.TargetAspectRatio
-		view.TargetAspectRatio = &target
+	return cloneNodeSummary(node), true
+}
+func cloneNodeSummary(view Node) Node {
+	view.Children = slices.Clone(view.Children)
+	view.FontFeatures = slices.Clone(view.FontFeatures)
+	view.FontAxes = slices.Clone(view.FontAxes)
+	view.SizeLimits = view.SizeLimits.clone()
+	if view.TargetAspectRatio != nil {
+		v := *view.TargetAspectRatio
+		view.TargetAspectRatio = &v
 	}
-	if node.Background != nil {
-		color := *node.Background
-		view.Background = &color
+	if view.Background != nil {
+		v := *view.Background
+		view.Background = &v
 	}
-	if node.Arc != nil {
-		arc := *node.Arc
-		view.Arc = &arc
+	if view.Arc != nil {
+		v := *view.Arc
+		view.Arc = &v
 	}
-	if node.OverrideKey != nil {
-		key := *node.OverrideKey
-		view.OverrideKey = &key
+	if view.OverrideKey != nil {
+		v := *view.OverrideKey
+		view.OverrideKey = &v
 	}
-	return view, true
+	if view.variableStrokeSides != nil {
+		v := *view.variableStrokeSides
+		for i, p := range v {
+			if p != nil {
+				x := *p
+				v[i] = &x
+			}
+		}
+		view.variableStrokeSides = &v
+	}
+	return view
 }
 
 // Within 判断目标是否在图层本身或其已有子树中。
 func (d *Document) Within(root, target ID) bool {
-	for node := d.nodes[target]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(target); node != nil; node = d.nodeRef(node.Parent) {
 		if node.ID == root {
 			return true
 		}
@@ -346,7 +393,7 @@ func (d *Document) SceneSourceChildren(node Node) []ID {
 	}
 	var slots []ID
 	for _, id := range node.Children {
-		if child := d.nodes[id]; child != nil && child.IsSlotContent {
+		if child := d.nodeRef(id); child != nil && child.IsSlotContent {
 			slots = append(slots, id)
 		}
 	}
@@ -355,8 +402,8 @@ func (d *Document) SceneSourceChildren(node Node) []ID {
 
 // IsUnprojectedInstanceDescendant 判断记录是否落在实例下未进入场景的实体子树中。
 func (d *Document) IsUnprojectedInstanceDescendant(id ID) bool {
-	for child := d.nodes[id]; child != nil && child.HasParent; {
-		parent := d.nodes[child.Parent]
+	for child := d.nodeRef(id); child != nil && child.HasParent; {
+		parent := d.nodeRef(child.Parent)
 		if parent != nil && parent.Kind == "INSTANCE" && parent.HasSymbol && !child.IsSlotContent {
 			return true
 		}
@@ -371,7 +418,7 @@ func (d *Document) linkHierarchy(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		node := d.nodes[id]
+		node := d.nodeRef(id)
 		d.hasSlotStorage = d.hasSlotStorage || node.IsSlotContent
 		if node.Kind == "DOCUMENT" {
 			if hasRoot || node.HasParent {
@@ -379,7 +426,7 @@ func (d *Document) linkHierarchy(ctx context.Context) error {
 			}
 			d.root, hasRoot = id, true
 		}
-		if parent := d.nodes[node.Parent]; node.HasParent && parent != nil && !(parent.Kind == "CANVAS" && node.IsSlotContent) {
+		if parent := d.nodeRef(node.Parent); node.HasParent && parent != nil && !(parent.Kind == "CANVAS" && node.IsSlotContent) {
 			parent.Children = append(parent.Children, id)
 		}
 	}
@@ -388,11 +435,11 @@ func (d *Document) linkHierarchy(ctx context.Context) error {
 	}
 	for _, node := range d.nodes {
 		slices.SortStableFunc(node.Children, func(left, right ID) int {
-			return strings.Compare(d.nodes[left].Position, d.nodes[right].Position)
+			return strings.Compare(d.nodeRef(left).Position, d.nodeRef(right).Position)
 		})
 	}
-	for _, id := range d.nodes[d.root].Children {
-		if d.nodes[id].Kind == "CANVAS" {
+	for _, id := range d.nodeRef(d.root).Children {
+		if d.nodeRef(id).Kind == "CANVAS" {
 			d.pages = append(d.pages, id)
 		}
 	}
@@ -413,7 +460,7 @@ func (d *Document) validateParents(ctx context.Context) error {
 		}
 		path = path[:0]
 		depth := 0
-		for current := d.nodes[id]; current != nil; current = d.nodes[current.Parent] {
+		for current := d.nodeRef(id); current != nil; current = d.nodeRef(current.Parent) {
 			i := current.recordIndex
 			if i < 0 || i >= len(checked) {
 				return errors.New("FIG source record index out of range")

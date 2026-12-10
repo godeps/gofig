@@ -28,7 +28,7 @@ type StrokeShape struct {
 // StrokeShape 为预览和兼容检查选择同一种描边表示。
 func (d *Document) StrokeShape(ctx context.Context, node Node) (StrokeShape, error) {
 	node = node.nativeFallbackNode()
-	source := d.nodes[node.ID]
+	source := d.nodeRef(node.ID)
 	useOutlines := source == nil || node.Kind == "VECTOR" || node.Kind == "LINE" ||
 		source.Width == node.Width && source.Height == node.Height && source.Radius == node.Radius &&
 			source.StrokeWeight == node.StrokeWeight && source.StrokeAlign == node.StrokeAlign &&

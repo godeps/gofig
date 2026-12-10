@@ -21,9 +21,10 @@ type nodeDecodeRow struct {
 	err        error
 }
 type nodeDecodeBatch struct {
-	rows   []nodeDecodeRow
-	fields []kiwi.EncodedField
-	done   chan struct{}
+	scratch []Node // reused only when the commit copies compact summaries
+	rows    []nodeDecodeRow
+	fields  []kiwi.EncodedField
+	done    chan struct{}
 }
 type nodeDecoder struct {
 	ctx        context.Context
@@ -33,19 +34,29 @@ type nodeDecoder struct {
 	free       []*nodeDecodeBatch
 	current    *nodeDecodeBatch
 	maxPending int
+	reuseNodes bool
 	commit     func([]byte, *Node, bool, error) error
 }
 
-func newNodeDecoder(ctx context.Context, count uint32, commit func([]byte, *Node, bool, error) error) *nodeDecoder {
+func newNodeDecoder(ctx context.Context, count uint32, reuseNodes bool, commit func([]byte, *Node, bool, error) error) *nodeDecoder {
 	workers := min(4, runtime.GOMAXPROCS(0)-1)
 	if count < parallelNodeThreshold || workers < 1 {
 		return nil
 	}
-	d := &nodeDecoder{ctx: ctx, jobs: make(chan *nodeDecodeBatch, workers), maxPending: workers * 2, commit: commit}
+	d := &nodeDecoder{ctx: ctx, jobs: make(chan *nodeDecodeBatch, workers), maxPending: workers * 2, reuseNodes: reuseNodes, commit: commit}
 	for range workers {
 		d.workers.Go(func() {
 			for b := range d.jobs {
-				nodes := make([]Node, len(b.rows))
+				var nodes []Node
+				if d.reuseNodes {
+					if cap(b.scratch) < len(b.rows) {
+						b.scratch = make([]Node, len(b.rows))
+					}
+					b.scratch = b.scratch[:len(b.rows)]
+					nodes = b.scratch
+				} else {
+					nodes = make([]Node, len(b.rows))
+				}
 				for i := range b.rows {
 					row := &b.rows[i]
 					if e := ctx.Err(); e != nil {
@@ -111,6 +122,7 @@ func (d *nodeDecoder) drain() error {
 			break
 		}
 	}
+	clear(b.scratch)
 	clear(b.rows)
 	b.rows = b.rows[:0]
 	clear(b.fields)

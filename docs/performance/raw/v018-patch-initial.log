@@ -1,0 +1,12 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/render
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkPatchSession/full-4         	      20	  74252237 ns/op	 2580774 B/op	       3 allocs/op
+BenchmarkPatchSession/full-4         	      20	  71876616 ns/op	 2580496 B/op	       3 allocs/op
+BenchmarkPatchSession/full-4         	      20	  73093589 ns/op	 2580496 B/op	       3 allocs/op
+BenchmarkPatchSession/dirty-4        	      20	  32954826 ns/op	 6739408 B/op	   10010 allocs/op
+BenchmarkPatchSession/dirty-4        	      20	  34320511 ns/op	 6739413 B/op	   10010 allocs/op
+BenchmarkPatchSession/dirty-4        	      20	  30821052 ns/op	 6739408 B/op	   10010 allocs/op
+PASS
+ok  	github.com/godeps/gofig/render	7.139s

@@ -1,0 +1,835 @@
+{
+  "schemaVersion": 1,
+  "candidate": "d046b15",
+  "method": "file-backed complete SDK Open; 10 alternating independent processes per configuration, one warmup; GOMAXPROCS=4; GOGC=100; full semantic decoding for all modes",
+  "fixtures": {
+    "slots": {
+      "sha256": "5d3c0855b44db5552c8ac801225062b5f4d88bed08fc7e1a72b829cbb00b29a6",
+      "versions": {
+        "v017": {
+          "p50Ms": 4.4346165,
+          "p95Ms": 4.904737,
+          "rssKiBMedian": 5760.0,
+          "samples": [
+            {
+              "ms": 4.404915,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.229815,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.783377,
+              "rssKiB": 6400,
+              "stats": null
+            },
+            {
+              "ms": 4.904737,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.147132,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.687472,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.352376,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.221659,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.590925,
+              "rssKiB": 5760,
+              "stats": null
+            },
+            {
+              "ms": 4.464318,
+              "rssKiB": 5760,
+              "stats": null
+            }
+          ]
+        },
+        "full": {
+          "p50Ms": 4.803654,
+          "p95Ms": 5.211899,
+          "rssKiBMedian": 5760.0,
+          "samples": [
+            {
+              "ms": 4.795187,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.957865,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.507472,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.812121,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 5.211899,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.700207,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 5.047073,
+              "rssKiB": 6400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.110937,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 5.115497,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 4.203821,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 75,
+                "MaterializedNodes": 75,
+                "ColdRows": 0
+              }
+            }
+          ]
+        },
+        "compact": {
+          "p50Ms": 4.6842025,
+          "p95Ms": 5.027213,
+          "rssKiBMedian": 5760.0,
+          "samples": [
+            {
+              "ms": 4.679533,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.803308,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.378402,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.291827,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.369706,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.722229,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.222967,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 5.008521,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 4.688872,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            },
+            {
+              "ms": 5.027213,
+              "rssKiB": 5760,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 75,
+                "MaterializedNodes": 0,
+                "ColdRows": 75
+              }
+            }
+          ]
+        }
+      }
+    },
+    "material3": {
+      "sha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+      "versions": {
+        "v017": {
+          "p50Ms": 531.5721595,
+          "p95Ms": 586.502769,
+          "rssKiBMedian": 150720.0,
+          "samples": [
+            {
+              "ms": 540.774961,
+              "rssKiB": 151680,
+              "stats": null
+            },
+            {
+              "ms": 502.922991,
+              "rssKiB": 150400,
+              "stats": null
+            },
+            {
+              "ms": 569.847497,
+              "rssKiB": 151040,
+              "stats": null
+            },
+            {
+              "ms": 522.324351,
+              "rssKiB": 151040,
+              "stats": null
+            },
+            {
+              "ms": 540.257041,
+              "rssKiB": 148480,
+              "stats": null
+            },
+            {
+              "ms": 505.339051,
+              "rssKiB": 152320,
+              "stats": null
+            },
+            {
+              "ms": 521.297307,
+              "rssKiB": 149120,
+              "stats": null
+            },
+            {
+              "ms": 586.502769,
+              "rssKiB": 149760,
+              "stats": null
+            },
+            {
+              "ms": 569.263565,
+              "rssKiB": 151040,
+              "stats": null
+            },
+            {
+              "ms": 522.887278,
+              "rssKiB": 149120,
+              "stats": null
+            }
+          ]
+        },
+        "full": {
+          "p50Ms": 548.803523,
+          "p95Ms": 1321.0291,
+          "rssKiBMedian": 149760.0,
+          "samples": [
+            {
+              "ms": 535.359761,
+              "rssKiB": 150400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 551.288035,
+              "rssKiB": 147200,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 566.16948,
+              "rssKiB": 150400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 509.518245,
+              "rssKiB": 150400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 510.761596,
+              "rssKiB": 149760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 546.319011,
+              "rssKiB": 150400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 583.137924,
+              "rssKiB": 149760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 1321.0291,
+              "rssKiB": 147840,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 569.997478,
+              "rssKiB": 149760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 521.798679,
+              "rssKiB": 149760,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 87237,
+                "ColdRows": 0
+              }
+            }
+          ]
+        },
+        "compact": {
+          "p50Ms": 623.3924705,
+          "p95Ms": 718.109219,
+          "rssKiBMedian": 112960.0,
+          "samples": [
+            {
+              "ms": 595.622983,
+              "rssKiB": 113920,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 629.544264,
+              "rssKiB": 113920,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 524.979026,
+              "rssKiB": 115200,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 718.109219,
+              "rssKiB": 112640,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 619.261104,
+              "rssKiB": 114560,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 559.784067,
+              "rssKiB": 111360,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 627.523837,
+              "rssKiB": 113280,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 636.609131,
+              "rssKiB": 111360,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 596.190403,
+              "rssKiB": 112640,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            },
+            {
+              "ms": 644.590753,
+              "rssKiB": 110720,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 87237,
+                "MaterializedNodes": 0,
+                "ColdRows": 87237
+              }
+            }
+          ]
+        }
+      }
+    },
+    "nuxtui": {
+      "sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+      "versions": {
+        "v017": {
+          "p50Ms": 2844.633546,
+          "p95Ms": 3307.185252,
+          "rssKiBMedian": 596480.0,
+          "samples": [
+            {
+              "ms": 3267.842909,
+              "rssKiB": 588160,
+              "stats": null
+            },
+            {
+              "ms": 2855.068782,
+              "rssKiB": 596480,
+              "stats": null
+            },
+            {
+              "ms": 3153.709066,
+              "rssKiB": 596480,
+              "stats": null
+            },
+            {
+              "ms": 2834.19831,
+              "rssKiB": 595840,
+              "stats": null
+            },
+            {
+              "ms": 2658.312208,
+              "rssKiB": 592640,
+              "stats": null
+            },
+            {
+              "ms": 2752.463098,
+              "rssKiB": 596480,
+              "stats": null
+            },
+            {
+              "ms": 3307.185252,
+              "rssKiB": 596480,
+              "stats": null
+            },
+            {
+              "ms": 2949.559324,
+              "rssKiB": 596480,
+              "stats": null
+            },
+            {
+              "ms": 2820.924314,
+              "rssKiB": 594560,
+              "stats": null
+            },
+            {
+              "ms": 2792.490135,
+              "rssKiB": 598400,
+              "stats": null
+            }
+          ]
+        },
+        "full": {
+          "p50Ms": 2788.8398939999997,
+          "p95Ms": 3285.943304,
+          "rssKiBMedian": 595520.0,
+          "samples": [
+            {
+              "ms": 2632.411854,
+              "rssKiB": 592640,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 3102.359653,
+              "rssKiB": 593280,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2786.879969,
+              "rssKiB": 595200,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 3277.119753,
+              "rssKiB": 596480,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2699.998121,
+              "rssKiB": 598400,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 3285.943304,
+              "rssKiB": 595200,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2900.869894,
+              "rssKiB": 600320,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2518.799957,
+              "rssKiB": 596480,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2785.529605,
+              "rssKiB": 593920,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            },
+            {
+              "ms": 2790.799819,
+              "rssKiB": 595840,
+              "stats": {
+                "Enabled": false,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 315274,
+                "ColdRows": 0
+              }
+            }
+          ]
+        },
+        "compact": {
+          "p50Ms": 2833.2600365,
+          "p95Ms": 3109.301639,
+          "rssKiBMedian": 473920.0,
+          "samples": [
+            {
+              "ms": 2802.750727,
+              "rssKiB": 474240,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2811.881798,
+              "rssKiB": 478080,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2834.657367,
+              "rssKiB": 474240,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 3014.878154,
+              "rssKiB": 476800,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 3014.18705,
+              "rssKiB": 472320,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 3109.301639,
+              "rssKiB": 471040,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2831.862706,
+              "rssKiB": 471680,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2999.420309,
+              "rssKiB": 474240,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2704.47248,
+              "rssKiB": 473600,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            },
+            {
+              "ms": 2781.463766,
+              "rssKiB": 471680,
+              "stats": {
+                "Enabled": true,
+                "LiveNodes": 315274,
+                "MaterializedNodes": 0,
+                "ColdRows": 315274
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

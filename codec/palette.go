@@ -123,7 +123,7 @@ func (r *paletteReader) protection(ctx context.Context, node Node, inherited str
 		return paletteInternal, nil
 	}
 	d := r.styles.document
-	raw, err := lookupField(ctx, d.node, d.records[d.nodes[node.ID].recordIndex], "styleType")
+	raw, err := lookupField(ctx, d.node, d.records[d.nodeRef(node.ID).recordIndex], "styleType")
 	if err != nil {
 		return "", err
 	}
@@ -235,7 +235,7 @@ func (r *paletteReader) layerList(ctx context.Context, id ID, fields paintFields
 		}
 	}
 	d := r.styles.document
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil {
 		return palettePaintList{}, fmt.Errorf("FIG 颜料来源 %s 不存在", id)
 	}

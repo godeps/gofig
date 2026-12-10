@@ -27,7 +27,7 @@ func (d *Document) FitMutationGroup(ctx context.Context, id ID) error {
 	x1, y1 := -x0, -y0
 	masked := false
 	for _, id := range group.Children {
-		child := d.nodes[id]
+		child := d.nodeRef(id)
 		if !child.Visible || masked && !child.IsMask {
 			continue
 		}

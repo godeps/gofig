@@ -66,7 +66,7 @@ func (d *Document) SetComponentProperty(ctx context.Context, instance, property 
 			return nil
 		}
 	}
-	index := d.nodes[instance].recordIndex
+	index := d.nodeRef(instance).recordIndex
 	original := d.records[index]
 	patched, err := d.patchComponentAssignment(ctx, original, property, fields)
 	if err != nil {
@@ -270,7 +270,7 @@ func (d *Document) checkEditedComponentTargets(before, after map[string]Instance
 			if node.Visible != value {
 				return fmt.Errorf("组件属性被图层 %s 的显式可见性覆盖", path)
 			}
-			if parent := d.nodes[node.Parent]; parent != nil && old.Visible != node.Visible &&
+			if parent := d.nodeRef(node.Parent); parent != nil && old.Visible != node.Visible &&
 				!node.LayoutAbsolute && automaticOccurrence(*parent) {
 				return fmt.Errorf("组件图层 %s 的可见性变更需要重新计算自动布局", path)
 			}

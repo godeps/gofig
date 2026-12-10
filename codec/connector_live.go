@@ -57,8 +57,8 @@ func (d *Document) connectorRouteAt(ctx context.Context, id ID) (*Node, connecto
 	if err := ctx.Err(); err != nil {
 		return nil, connectorRoute{}, err
 	}
-	node := d.nodes[id]
-	if node == nil || node.Kind != "CONNECTOR" || !node.HasParent || d.nodes[node.Parent] == nil {
+	node := d.nodeRef(id)
+	if node == nil || node.Kind != "CONNECTOR" || !node.HasParent || d.nodeRef(node.Parent) == nil {
 		return nil, connectorRoute{}, fmt.Errorf("FIG 连接线 %s 不存在或缺少父层", id)
 	}
 	source, err := d.readLiveConnector(ctx, id)
@@ -322,7 +322,7 @@ func (d *Document) liveConnectorRouteEnd(ctx context.Context, node *Node, line s
 	if !endpoint.bound {
 		return end, nil
 	}
-	target := d.nodes[endpoint.target]
+	target := d.nodeRef(endpoint.target)
 	if target == nil || d.connectorPage(target.ID) != d.connectorPage(node.Parent) {
 		return nil, nil
 	}
@@ -382,7 +382,7 @@ func (d *Document) connectorParentTransform(from, to ID) ([6]float32, bool) {
 	identity := [6]float32{1, 0, 0, 0, 1, 0}
 	common := map[ID][6]float32{}
 	matrix := identity
-	for node := d.nodes[from]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(from); node != nil; node = d.nodeRef(node.Parent) {
 		common[node.ID] = matrix
 		if !node.HasParent {
 			break
@@ -390,7 +390,7 @@ func (d *Document) connectorParentTransform(from, to ID) ([6]float32, bool) {
 		matrix = multiplyTransform(node.Transform, matrix)
 	}
 	matrix = identity
-	for node := d.nodes[to]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(to); node != nil; node = d.nodeRef(node.Parent) {
 		if other, ok := common[node.ID]; ok {
 			inverse, ok := inverseTransform(matrix)
 			result := multiplyTransform(inverse, other)
@@ -405,7 +405,7 @@ func (d *Document) connectorParentTransform(from, to ID) ([6]float32, bool) {
 }
 
 func (d *Document) connectorPage(id ID) ID {
-	for node := d.nodes[id]; node != nil; node = d.nodes[node.Parent] {
+	for node := d.nodeRef(id); node != nil; node = d.nodeRef(node.Parent) {
 		if node.Kind == "CANVAS" {
 			return node.ID
 		}

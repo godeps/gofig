@@ -10,7 +10,7 @@ import (
 
 // SetCanvasCharacters 对应画布的 characters 赋值：以首字符和首段的格式替换全文。
 func (d *Document) SetCanvasCharacters(ctx context.Context, id ID, content string) (bool, error) {
-	n := d.nodes[id]
+	n := d.nodeRef(id)
 	if n == nil || n.Kind != "TEXT" {
 		return false, errors.New("画布字符赋值需要文字图层")
 	}

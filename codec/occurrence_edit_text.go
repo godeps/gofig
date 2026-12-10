@@ -74,7 +74,7 @@ func (d *Document) occurrenceContentPatch(
 		text = *change.Text
 		patch.unbind = append(patch.unbind, "TEXT_DATA")
 	}
-	source := d.nodes[node.ID]
+	source := d.nodeRef(node.ID)
 	if change.Text == nil {
 		bindings, err := d.PropertyBindings(ctx, *source)
 		if err != nil {
@@ -179,7 +179,7 @@ func (d *Document) encodeOccurrenceText(ctx context.Context, target InstanceOccu
 		}
 		raw, err = def.Build(ctx, data)
 	} else {
-		source := d.nodes[target.Layer.ID]
+		source := d.nodeRef(target.Layer.ID)
 		raw, err = lookupField(ctx, d.node, d.records[source.recordIndex], field.Name)
 	}
 	if err != nil {

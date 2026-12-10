@@ -47,7 +47,7 @@ type InstanceSourceEdit struct {
 
 // InstanceSource 读取实例源证据，无需展开主组件或解释未支持的展示字段。
 func (d *Document) InstanceSource(ctx context.Context, id ID) (InstanceSource, error) {
-	node := d.nodes[id]
+	node := d.nodeRef(id)
 	if node == nil || node.Kind != "INSTANCE" || !node.HasSymbol {
 		return InstanceSource{}, fmt.Errorf("FIG 实例 %s 缺少有效的主组件引用", id)
 	}
@@ -141,7 +141,7 @@ func (e *InstanceSourceEdit) readField(ctx context.Context, field *kiwi.Field, r
 // CheckInstanceDependency 诊断原始主组件引用确实缺少活动记录的实例。
 // 其余引用或覆盖的有效性由实际的展开操作检查。
 func (d *Document) CheckInstanceDependency(ctx context.Context, id ID) error {
-	if node := d.nodes[id]; node != nil && node.Kind == "INSTANCE" && node.HasSymbol && d.nodes[node.MainSymbol] == nil {
+	if node := d.nodeRef(id); node != nil && node.Kind == "INSTANCE" && node.HasSymbol && d.nodeRef(node.MainSymbol) == nil {
 		return d.missingComponent(ctx, id, node.MainSymbol)
 	}
 	return nil

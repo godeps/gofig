@@ -9,13 +9,13 @@ import (
 
 // InsertLayersAt 将同一容器内的一组图层按给定顺序移到目标位置，保留其他子项的相对顺序。
 func (d *Document) InsertLayersAt(ctx context.Context, parentID ID, ids []ID, index int) error {
-	parent := d.nodes[parentID]
+	parent := d.nodeRef(parentID)
 	if parent == nil || index < 0 {
 		return errors.New("插入位置或父容器无效")
 	}
 	moved := make(map[ID]bool, len(ids))
 	for _, id := range ids {
-		n := d.nodes[id]
+		n := d.nodeRef(id)
 		if n == nil || !n.HasParent || n.Parent != parentID || moved[id] {
 			return errors.New("插入图层必须是同一容器的不同子项")
 		}
@@ -42,10 +42,10 @@ func (d *Document) InsertLayersAt(ctx context.Context, parentID ID, ids []ID, in
 	// 在相邻键间生成有序位置，通常只更新新增图层的源记录。
 	var low, high string
 	if index > 0 {
-		low = d.nodes[order[index-1]].Position
+		low = d.nodeRef(order[index-1]).Position
 	}
 	if next := index + len(ids); next < len(order) {
-		high = d.nodes[order[next]].Position
+		high = d.nodeRef(order[next]).Position
 	}
 	keys := make(map[ID]string, len(ids))
 	for _, id := range ids {
@@ -55,17 +55,17 @@ func (d *Document) InsertLayersAt(ctx context.Context, parentID ID, ids []ID, in
 			keys = make(map[ID]string)
 			strict := true
 			for i := 1; i < len(current); i++ {
-				if d.nodes[current[i-1]].Position >= d.nodes[current[i]].Position {
+				if d.nodeRef(current[i-1]).Position >= d.nodeRef(current[i]).Position {
 					strict = false
 					break
 				}
 			}
 			for i, child := range order {
-				k := d.nodes[current[i]].Position
+				k := d.nodeRef(current[i]).Position
 				if !strict {
 					k = fmt.Sprintf("!%08x", i)
 				}
-				if k != d.nodes[child].Position {
+				if k != d.nodeRef(child).Position {
 					keys[child] = k
 				}
 			}
@@ -75,7 +75,7 @@ func (d *Document) InsertLayersAt(ctx context.Context, parentID ID, ids []ID, in
 	}
 	patches := make(map[ID][]byte, len(keys))
 	for id, k := range keys {
-		record, err := d.encodePatch(ctx, d.nodes[id], map[string]any{"parentIndex": encodeParent(parentID, k)})
+		record, err := d.encodePatch(ctx, d.nodeRef(id), map[string]any{"parentIndex": encodeParent(parentID, k)})
 		if err != nil {
 			return err
 		}

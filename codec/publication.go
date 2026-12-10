@@ -26,12 +26,13 @@ type sourceParent struct {
 // PublicationCatalog 为当前文档建立独立的只读目录。底层归档在发布期间须保持可读。
 func (d *Document) PublicationCatalog() *PublicationCatalog {
 	catalog := &PublicationCatalog{Root: d.root, Pages: make([]PublicationPage, 0, len(d.pages)),
-		parents: make(map[ID]sourceParent, len(d.nodes)), imageSource: imageSource{archive: d.archive, assets: maps.Clone(d.assets)}}
-	for id, node := range d.nodes {
+		parents: make(map[ID]sourceParent, d.NodeCount()), imageSource: imageSource{archive: d.archive, assets: maps.Clone(d.assets)}}
+	for _, id := range d.order {
+		node, _ := d.nodeValue(id)
 		catalog.parents[id] = sourceParent{node.Parent, node.HasParent}
 	}
 	for _, id := range d.pages {
-		page := d.nodes[id]
+		page, _ := d.nodeValue(id)
 		catalog.Pages = append(catalog.Pages, PublicationPage{ID: id, Name: page.Name, Internal: page.Internal})
 	}
 	return catalog

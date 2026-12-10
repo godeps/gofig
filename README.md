@@ -273,3 +273,12 @@ The response includes a `validationScope` field. The normal `query`,
 
 See [selective-read and renderer performance](docs/performance/selective-read.md)
 for exact scope, benchmark reproduction and remaining limitations.
+
+## Optional compact FIG editing and rectangle patches
+
+Use `fig.OpenCompact` or `gofig apply/query/render --compact` for the
+experimental full semantic FIG model with a sparse edit overlay. The normal
+representation remains default. For native editor integrations,
+`render.NewPatchSession` emits replacement PNG rectangles for supported
+opaque aligned rectangles and falls back to full redraw otherwise.
+See [measured scope and results](docs/performance/compact-model-and-patches.md).

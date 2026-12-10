@@ -48,8 +48,8 @@ func (w *occurrenceWalk) projectOccurrenceTextFlow(
 	}
 	parent.Stack.Flow = w.flow
 	if parent.Stack.Flow == "" {
-		owner := doc.nodes[geometry.Owner]
-		parent.Stack.Flow = doc.layoutFlow(doc.nodes[owner.Parent])
+		owner := doc.nodeRef(geometry.Owner)
+		parent.Stack.Flow = doc.layoutFlow(doc.nodeRef(owner.Parent))
 	}
 	if parent.Stack.unsupportedReflow == "bordersTakeSpace" {
 		parent.Stack.unsupportedReflow = ""

@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 2 {
+	if len(os.Args) != 2 && len(os.Args) != 3 {
 		panic("fixture path required")
 	}
 	f, e := os.Open(os.Args[1])
@@ -24,7 +24,14 @@ func main() {
 		panic(e)
 	}
 	start := time.Now()
-	doc, e := fig.Open(context.Background(), f, s.Size())
+	opener := fig.Open
+	if len(os.Args) == 3 {
+		if os.Args[2] != "compact" {
+			panic("unknown representation")
+		}
+		opener = fig.OpenCompact
+	}
+	doc, e := opener(context.Background(), f, s.Size())
 	if e != nil {
 		panic(e)
 	}
@@ -33,7 +40,7 @@ func main() {
 	if len(pages) == 0 {
 		panic("missing pages")
 	}
-	if e = json.NewEncoder(os.Stdout).Encode(map[string]any{"elapsedNs": elapsed.Nanoseconds(), "pages": len(pages)}); e != nil {
+	if e = json.NewEncoder(os.Stdout).Encode(map[string]any{"elapsedNs": elapsed.Nanoseconds(), "pages": len(pages), "compactStats": doc.CompactStats()}); e != nil {
 		panic(e)
 	}
 	runtime.KeepAlive(doc)

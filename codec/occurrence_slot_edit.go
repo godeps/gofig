@@ -92,7 +92,7 @@ func (d *Document) writeDefaultSlot(
 	property ID,
 	caches, copies map[string]*occurrenceLayoutNode,
 ) error {
-	internal := slices.IndexFunc(d.pages, func(id ID) bool { return d.nodes[id].Internal })
+	internal := slices.IndexFunc(d.pages, func(id ID) bool { return d.nodeRef(id).Internal })
 	if internal < 0 {
 		return errors.New("文档缺少保存插槽内容的内部画布")
 	}
@@ -127,7 +127,7 @@ func (d *Document) writeDefaultSlot(
 	if err := d.writeOccurrenceLayoutCaches(ctx, owner, caches); err != nil {
 		return err
 	}
-	placement := d.nodes[owner.node.ID]
+	placement := d.nodeRef(owner.node.ID)
 	raw, err := d.addSlotAssignment(ctx, d.records[placement.recordIndex], property, id)
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ func (d *Document) copyDefaultSlotLayer(
 	if node.OverrideKey != nil {
 		fields["overrideKey"] = nil
 	}
-	raw, err := d.encodePatch(ctx, d.nodes[node.ID], fields)
+	raw, err := d.encodePatch(ctx, d.nodeRef(node.ID), fields)
 	if err != nil {
 		return err
 	}
@@ -268,8 +268,8 @@ func (d *Document) EditClaimedSlot(ctx context.Context, path string, edit func(*
 	if !value.Assigned || value.SlotContent == nil {
 		return fmt.Errorf("插槽属性 %s 缺少独占内容框", property)
 	}
-	backing := d.nodes[*value.SlotContent]
-	if backing == nil || !backing.IsSlotContent || d.nodes[backing.Parent] == nil || !d.nodes[backing.Parent].Internal {
+	backing := d.nodeRef(*value.SlotContent)
+	if backing == nil || !backing.IsSlotContent || d.nodeRef(backing.Parent) == nil || !d.nodeRef(backing.Parent).Internal {
 		return errors.New("实例插槽没有有效的内部内容框")
 	}
 	return d.Edit(func(draft *Document) error {
@@ -295,7 +295,7 @@ func (d *Document) reflowClaimedSlot(
 	backing := d.mutableNode(backingID)
 	slot.children = make([]*occurrenceLayoutNode, 0, len(backing.Children))
 	for _, id := range backing.Children {
-		layer := d.nodes[id]
+		layer := d.nodeRef(id)
 		path := slot.Path + "/" + id.String()
 		child := &occurrenceLayoutNode{InstanceOccurrence: InstanceOccurrence{
 			Layer: *layer, Path: path, Scale: 1,

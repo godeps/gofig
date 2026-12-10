@@ -65,7 +65,7 @@ type SourceInventory struct {
 }
 
 func (d *Document) Inventory(ctx context.Context) (SourceInventory, error) {
-	result := SourceInventory{KnownSchema: bytes.Equal(d.canvas.Schema, defaultSchema), Kind: d.canvas.Kind, Records: len(d.records), Nodes: len(d.nodes), Blobs: len(d.blobs), ExtraChunks: len(d.canvas.extraChunks)}
+	result := SourceInventory{KnownSchema: bytes.Equal(d.canvas.Schema, defaultSchema), Kind: d.canvas.Kind, Records: len(d.records), Nodes: d.NodeCount(), Blobs: len(d.blobs), ExtraChunks: len(d.canvas.extraChunks)}
 	if d.archive != nil && d.archive.zip != nil {
 		for _, m := range d.archive.zip.File {
 			if m != d.archive.canvas {

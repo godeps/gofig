@@ -26,7 +26,7 @@ func (d *Document) SetStackFlow(ctx context.Context, id ID, flow string) error {
 	if err != nil {
 		return err
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return err
 	}
 	d.records[node.recordIndex], d.edited = next, true
@@ -51,7 +51,7 @@ func (d *Document) SetStackSizing(ctx context.Context, id ID, primary, counter s
 	if len(values) == 0 {
 		return nil
 	}
-	if err := d.checkPlacedBooleanEdits(ctx, d.nodes[node.Parent]); err != nil {
+	if err := d.checkPlacedBooleanEdits(ctx, d.nodeRef(node.Parent)); err != nil {
 		return err
 	}
 	if err := d.patchFields(ctx, node, values); err != nil {

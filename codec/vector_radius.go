@@ -45,7 +45,7 @@ func (r *StyleResolver) CheckSavedVectorSmoothing(ctx context.Context, node Node
 
 func (r *StyleResolver) checkSavedVectorCornerFill(ctx context.Context, node Node) error {
 	unsupported := fmt.Errorf("矢量的平滑圆角需要验证原稿填充或描边轮廓")
-	source := r.document.nodes[node.ID]
+	source := r.document.nodeRef(node.ID)
 	if source == nil || source.Kind != "VECTOR" || node.Kind != "VECTOR" ||
 		!strokeLength(node.Radius) || !finite(node.CornerSmoothing) ||
 		node.CornerSmoothing < 0 || node.CornerSmoothing > 1 || node.IsMask || node.ClipsContent ||
@@ -159,7 +159,7 @@ func (r *StyleResolver) CheckSavedVectorCornerBinding(ctx context.Context, node 
 
 func (r *StyleResolver) checkSavedVectorCornerStroke(ctx context.Context, node Node) error {
 	unsupported := fmt.Errorf("矢量圆角需要可验证的原稿描边轮廓")
-	source := r.document.nodes[node.ID]
+	source := r.document.nodeRef(node.ID)
 	if source == nil || source.StrokeAlign != node.StrokeAlign || node.IsMask || node.ClipsContent || len(node.Children) != 0 || r.document.IsBooleanOperand(node.ID) {
 		return unsupported
 	}
