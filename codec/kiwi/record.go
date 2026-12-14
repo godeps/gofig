@@ -95,6 +95,45 @@ func (d *Definition) ScanRecordArrayWithCount(ctx context.Context, data []byte, 
 
 func (r *cursor) scanRecords(def *Definition, count uint32,
 	visit func(*Definition, []byte, []EncodedField) error) error {
+	// The message record array is the hot path of complete FIG Open.
+	// Capture validated spans directly instead of dispatching a visitor
+	// closure for each field. Preserve the same container/field budgets.
+	if def.kind == kindMessage {
+		var fields []EncodedField
+		for range count {
+			if r.containers >= maxItems && (!r.document || r.containers >= maxDocumentItems) {
+				return fmt.Errorf("%w: Kiwi %s 容器数量超限", ErrLimit, def.name)
+			}
+			r.containers++
+			fields = fields[:0]
+			start := r.offset
+			for {
+				id, err := r.uint32()
+				if err != nil {
+					return err
+				}
+				if id == 0 {
+					break
+				}
+				field := def.fieldByID(id)
+				if field == nil {
+					return fmt.Errorf("Kiwi %s 中的字段 %d 未在文件 schema 中定义", def.name, id)
+				}
+				from := r.offset
+				if err := r.skip(field, 1); err != nil {
+					return err
+				}
+				if len(fields) >= maxSchemaFields {
+					return ErrLimit
+				}
+				fields = append(fields, EncodedField{Field: field, Data: r.data[from:r.offset]})
+			}
+			if err := visit(def, r.data[start:r.offset], fields); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	var fields []EncodedField
 	capture := func(field *Field, data []byte) error {
 		if len(fields) >= maxSchemaFields {
