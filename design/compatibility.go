@@ -67,7 +67,7 @@ func validateCompatibility(ctx context.Context, c *Compatibility, objects map[st
 // FromCompatibilityRecords installs a source fragment set and an independently
 // editable semantic projection. The source set is immutable after creation.
 func FromCompatibilityRecords(ctx context.Context, id string, records []Node, c Compatibility, objects map[string][]byte) (*Document, error) {
-	d := &Document{manifest: Manifest{FormatVersion: FormatVersion, DataVersion: DataVersion, DocumentID: id, RequiredFeatures: []string{CompatibilityFormat}, Compatibility: copyCompatibility(&c)}, nodes: make(map[string]Node, len(records)), assets: map[string][]byte{}, compatibilityObjects: make(map[string][]byte, len(objects))}
+	d := &Document{children: &childCache{}, manifest: Manifest{FormatVersion: FormatVersion, DataVersion: DataVersion, DocumentID: id, RequiredFeatures: []string{CompatibilityFormat}, Compatibility: copyCompatibility(&c)}, nodes: make(map[string]Node, len(records)), assets: map[string][]byte{}, compatibilityObjects: make(map[string][]byte, len(objects))}
 	if e := validateCompatibility(ctx, &c, objects); e != nil {
 		return nil, e
 	}

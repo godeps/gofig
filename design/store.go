@@ -158,7 +158,7 @@ type loader struct {
 }
 
 func newLoader() *loader {
-	return &loader{doc: &Document{nodes: map[string]Node{}, assets: map[string][]byte{}, compatibilityObjects: map[string][]byte{}}, seen: map[string]bool{}}
+	return &loader{doc: &Document{children: &childCache{}, nodes: map[string]Node{}, assets: map[string][]byte{}, compatibilityObjects: map[string][]byte{}}, seen: map[string]bool{}}
 }
 func entryLimit(name string) (int64, error) {
 	if name == "manifest.json" {

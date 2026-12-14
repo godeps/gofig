@@ -144,7 +144,7 @@ func Merge(ctx context.Context, base, ours, theirs *Document, resolutions map[st
 			return nil, nil, errors.New("different document identities")
 		}
 	}
-	result := &Document{manifest: base.Metadata(), nodes: map[string]Node{}, assets: maps.Clone(base.assets)}
+	result := &Document{children: &childCache{}, manifest: base.Metadata(), nodes: map[string]Node{}, assets: maps.Clone(base.assets)}
 	result.compatibilityObjects = maps.Clone(base.compatibilityObjects)
 	// Content-addressed assets are immutable. Retain unreferenced blobs until
 	// a separate explicit garbage-collection command is introduced.

@@ -20,6 +20,9 @@ The project is an independent Go implementation derived in part from OpenPencil.
 | `preview` / `render` | Build preview scenes, calculate layout and optionally rasterize with native Skia/Yoga. |
 | `render/fontfallback` | Discover locally installed fonts and measure/draw CJK, Latin and numeric text with the same glyph fallback. No font redistribution. |
 | `render/textlayout` | Pure-Go policy-based text auto-wrap, font fit, height limits, semantic phrase protection and structured Agent candidates. |
+| `operations` | Shared CLI and SDK batch operations with explicit asset resolution. |
+| `render/pure` | Optional CGO-free PNG preview backend with explicit feature limits. |
+| `diagnostics` | Read-only native design quality checks. |
 | `canvas` | Headless canvas sessions, editing tools, image export and mutual-TLS gRPC server. |
 | `canvas/v1` / `canvas/wire` | Versioned remote client and wire protocol. |
 
@@ -145,7 +148,7 @@ Small test fixtures and licensed fonts are under `testdata/`. The two large pari
 - Existing prepared bundle schema IDs and the `peek.canvas.v1` service name are stable wire contracts. Do not rename them as part of a Go module release.
 - Unknown FIG records and unsupported mutations must be preserved or rejected explicitly; never silently discard source data.
 
-See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md) and [release process](docs/release.md).
+See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md), [release process](docs/release.md) and [v1 roadmap](docs/roadmap/v1.md). For new embedding APIs, see [operations](docs/operations.md), [pure renderer](docs/pure-renderer.md) and [diagnostics](docs/diagnostics.md).
 
 ## Pure-Go font fallback (v0.1.1)
 

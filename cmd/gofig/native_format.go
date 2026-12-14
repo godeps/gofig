@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/design"
 	"github.com/godeps/gofig/design/figadapter"
+	"github.com/godeps/gofig/operations"
 	"github.com/godeps/gofig/preview"
 	"github.com/godeps/gofig/render"
 )
@@ -34,134 +34,6 @@ func saveNative(ctx context.Context, d *design.Document, dest string, directory 
 	return publishFile(dest, func(w io.Writer) error { return d.WriteArchive(ctx, w) })
 }
 func nativeRevision(ctx context.Context, d *design.Document) (string, error) { return d.Revision(ctx) }
-func resolveNative(d *design.Document, ref string, refs map[string]string) (string, error) {
-	if ref == "$page" {
-		return d.Pages()[0].ID, nil
-	}
-	if strings.HasPrefix(ref, "$") {
-		id, ok := refs[ref[1:]]
-		if !ok {
-			return "", errors.New("unknown temporary reference")
-		}
-		return id, nil
-	}
-	if _, ok := d.Node(ref); !ok {
-		return "", errors.New("native node not found")
-	}
-	return ref, nil
-}
-func nativeOp(ctx context.Context, d *design.Document, o operation, refs map[string]string) (string, error) {
-	if o.Op == "add" {
-		parent := ""
-		var e error
-		if o.Kind != "PAGE" {
-			parent, e = resolveNative(d, o.Parent, refs)
-			if e != nil {
-				return "", e
-			}
-			if o.Width == nil || o.Height == nil {
-				return "", errors.New("add requires width and height")
-			}
-		} else if o.Parent != "" {
-			return "", errors.New("page cannot have parent")
-		}
-		if o.Ref != "" {
-			if strings.HasPrefix(o.Ref, "$") || o.Ref == "page" {
-				return "", errors.New("invalid temporary reference")
-			}
-			if _, ok := refs[o.Ref]; ok {
-				return "", errors.New("duplicate reference")
-			}
-		}
-		n := design.Node{Type: o.Kind, Parent: parent, Name: str(o.Name), X: number(o.X, 0), Y: number(o.Y, 0), Width: number(o.Width, 0), Height: number(o.Height, 0)}
-		if o.Kind == "TEXT" {
-			n.Text, n.Font, n.FontStyle, n.FontSize = str(o.Text), o.Font, o.FontStyle, number(o.FontSize, 16)
-			if n.FontStyle == "" {
-				n.FontStyle = "Regular"
-			}
-		}
-		if o.Color != nil {
-			n.Fill = &design.Color{R: o.Color.R, G: o.Color.G, B: o.Color.B, A: o.Color.A}
-		}
-		if o.Image != "" {
-			b, e := fileBytes(o.Image, maxAssetBytes)
-			if e != nil {
-				return "", e
-			}
-			n.Image, e = d.AddAsset(b)
-			if e != nil {
-				return "", e
-			}
-		}
-		id, e := d.Add(n)
-		if e == nil && o.Ref != "" {
-			refs[o.Ref] = id
-		}
-		return id, e
-	}
-	id, e := resolveNative(d, o.ID, refs)
-	if e != nil {
-		return "", e
-	}
-	n, _ := d.Node(id)
-	switch o.Op {
-	case "rename":
-		if o.Name == nil {
-			return id, errors.New("rename requires name")
-		}
-		n.Name = *o.Name
-	case "set-text":
-		if o.Text == nil || n.Type != "TEXT" {
-			return id, errors.New("set-text requires text layer and text")
-		}
-		n.Text = *o.Text
-	case "resize":
-		if o.Width == nil && o.Height == nil {
-			return id, errors.New("resize requires dimension")
-		}
-		n.Width, n.Height = number(o.Width, n.Width), number(o.Height, n.Height)
-	case "set-position":
-		if o.X == nil && o.Y == nil {
-			return id, errors.New("position requires x or y")
-		}
-		n.X, n.Y = number(o.X, n.X), number(o.Y, n.Y)
-	case "set-fill":
-		if o.Color == nil {
-			return id, errors.New("set-fill requires color")
-		}
-		n.Fill = &design.Color{R: o.Color.R, G: o.Color.G, B: o.Color.B, A: o.Color.A}
-		n.Image = ""
-	case "replace-image":
-		if o.Image == "" || n.Type != "RECTANGLE" {
-			return id, errors.New("replace-image requires rectangle and image")
-		}
-		data, e := fileBytes(o.Image, maxAssetBytes)
-		if e != nil {
-			return id, e
-		}
-		n.Image, e = d.AddAsset(data)
-		if e != nil {
-			return id, e
-		}
-		n.Fill = nil
-	case "set-typography":
-		if n.Type != "TEXT" || o.FontSize == nil || o.FontWeight != nil {
-			return id, agentErr("unsupported", errors.New("native typography v1 supports font size; weight not mapped"))
-		}
-		n.FontSize = *o.FontSize
-	case "delete":
-		return id, d.Delete(id)
-	case "reparent":
-		parent, e := resolveNative(d, o.Parent, refs)
-		if e != nil {
-			return id, e
-		}
-		return id, d.Reparent(id, parent)
-	default:
-		return id, agentErr("unsupported", fmt.Errorf("unsupported native operation %q", o.Op))
-	}
-	return id, d.Update(n)
-}
 func applyNative(ctx context.Context, input, dest string, directory, dry, inPlace bool, batch operationBatch, out io.Writer) error {
 	d, e := design.OpenPath(ctx, input)
 	if e != nil {
@@ -179,41 +51,11 @@ func applyNative(ctx context.Context, input, dest string, directory, dry, inPlac
 		expected = actual
 	}
 
-	refs := map[string]string{}
-	targets := []string{}
-	defaultFont := ""
-	e = d.Edit(ctx, func(d *design.Document) error {
-		for i, op := range batch.Operations {
-			if e := ctx.Err(); e != nil {
-				return e
-			}
-			if op.Op == "add" && op.Kind == "TEXT" && op.Font == "" {
-				if defaultFont == "" {
-					defaultFont = defaultComposeFont()
-				}
-				op.Font = defaultFont
-			}
-			id, e := nativeOp(ctx, d, op, refs)
-			if e != nil {
-				code := "operation_failed"
-				var ae *agentError
-				if errors.As(e, &ae) {
-					code = ae.Code
-				}
-				return &agentError{Code: code, Message: e.Error(), OperationIndex: &i}
-			}
-			targets = append(targets, id)
-		}
-		return nil
-	})
+	result, e := operations.ApplyNative(ctx, d, batch.Operations, opOptions())
 	if e != nil {
-		return e
+		return wrapBatchError(e)
 	}
-	if d.HasCompatibility() {
-		if _, report, e := figadapter.Project(ctx, d, false); e != nil {
-			return &agentError{Code: "compatibility_failed", Message: e.Error(), Details: report}
-		}
-	}
+	refs, targets := result.Refs, result.TargetIDs
 	changedFiles := 0
 	if dry {
 		e = d.WriteArchive(ctx, io.Discard)
@@ -508,7 +350,7 @@ func mergeNative(ctx context.Context, base, ours, theirs, dest, resolutionFile s
 	}
 	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": dest})
 }
-func renderNative(ctx context.Context, input, idText, dest string, viewport preview.Viewport, fonts []string, out io.Writer) error {
+func renderNative(ctx context.Context, input, idText, dest string, viewport preview.Viewport, fonts []string, backend string, out io.Writer) error {
 	d, e := design.OpenPath(ctx, input)
 	if e != nil {
 		return e
@@ -525,16 +367,9 @@ func renderNative(ctx context.Context, input, idText, dest string, viewport prev
 	if e != nil {
 		return e
 	}
-	r, e := render.NewRenderer(fonts)
-	if e != nil {
-		return e
-	}
-	defer r.Close()
-	frame, e := preview.NewLayoutView(model, r).SelectionFrame(ctx, []codec.ID{id}, viewport)
-	if e != nil {
-		return e
-	}
-	png, e := r.PNG(ctx, frame)
+	png, e := renderWithBackend(ctx, backend, fonts, func(r *render.Renderer) (render.Frame, error) {
+		return preview.NewLayoutView(model, r).SelectionFrame(ctx, []codec.ID{id}, viewport)
+	})
 	if e != nil {
 		return e
 	}
