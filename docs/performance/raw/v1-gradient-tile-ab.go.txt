@@ -1,0 +1,30 @@
+package main
+import("context";"fmt";"time";"sort";"github.com/godeps/gofig/render";"github.com/godeps/gofig/render/raster")
+func main(){
+ ctx:=context.Background()
+ r:=&raster.Renderer{}
+ f:=render.Frame{Width:1024,Height:1024,BackgroundARGB:0xffffffff}
+ for i:=0;i<400;i++{
+  x:=float32(i%20*50+2);y:=float32(i/20*50+2)
+  d:=render.Draw{Op:render.Rectangle,Width:46,Height:46,Transform:[6]float32{1,0,x,0,1,y},ARGB:0xff000000}
+  d.Gradient=&render.Gradient{Kind:render.GradientLinear,Transform:[6]float32{.8,.2,0,0,1,0},Stops:[]render.GradientStop{{Position:0,ARGB:0xff8833ff},{Position:.5,ARGB:0x9077cc33},{Position:1,ARGB:0xff3377dd}}}
+  f.Draws=append(f.Draws,d)
+ }
+ tiles,e:=raster.NewTileSession(r,128);if e!=nil{panic(e)}
+ if _,e=tiles.Render(ctx,f);e!=nil{panic(e)}
+ var full,local []float64
+ bytesFull,bytesLocal:=0,0
+ for i:=0;i<35;i++{
+  f.Draws[42].Gradient.Stops[1].ARGB=0x90000000|uint32(i*14039)
+  a:=time.Now();png,e:=r.PNG(ctx,f);if e!=nil{panic(e)}
+  ms:=float64(time.Since(a))/float64(time.Millisecond)
+  a=time.Now();u,e:=tiles.Render(ctx,f);if e!=nil{panic(e)};delta:=float64(time.Since(a))/float64(time.Millisecond)
+  if u.Full||len(u.Tiles)==0{panic("unexpected full fallback")}
+  if i<5{continue}
+  full=append(full,ms);local=append(local,delta);bytesFull+=len(png)
+  for _,tile:=range u.Tiles{bytesLocal+=len(tile.PNG)}
+ }
+ sort.Float64s(full);sort.Float64s(local)
+ fmt.Printf("samples=%d full_p50_ms=%.3f full_p95_ms=%.3f local_p50_ms=%.3f local_p95_ms=%.3f p50_reduction=%.2f%% full_png_mean_bytes=%d delta_png_mean_bytes=%d\n",len(full),full[15],full[28],local[15],local[28],100*(1-local[15]/full[15]),bytesFull/len(full),bytesLocal/len(local))
+ fmt.Printf("full_ms=%v\nlocal_ms=%v\n",full,local)
+}
