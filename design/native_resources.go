@@ -207,8 +207,8 @@ func validateComponent(n Node, c Component) error {
 		if err != nil {
 			return err
 		}
-		if l.Stack != nil {
-			return errors.New("instance inherits source stack")
+		if l.Stack != nil || l.Grid != nil {
+			return errors.New("instance inherits source container layout")
 		}
 	}
 	for id, o := range c.Overrides {

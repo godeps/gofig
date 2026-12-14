@@ -9,12 +9,12 @@ import (
 // ErrPortableFlexUnsupported identifies a layout outside the portable subset.
 var ErrPortableFlexUnsupported = errors.New("portable flex: unsupported layout semantics")
 
-// MeasurePortableFlex measures the bounded single-line, left-to-right
-// subset of FlexFrame/FlexItem without a native library. The same parameters
-// can be evaluated by Yoga using MeasureFlex in a native build. Explicit
-// dimensions, hug axes, grow from zero basis, padding and alignment are
-// supported. Wrapping, aspect ratios, min/max constraints and baseline
-// alignment require a richer layout engine.
+// MeasurePortableFlex measures a bounded subset of FlexFrame/FlexItem
+// without a native library. The same parameters can be evaluated by Yoga
+// using MeasureFlex in a native build. Single-line layout supports fixed
+// and hug sizes, grow from zero basis, stretch, padding and RTL. Wrapping
+// supports fixed main-axis size, fixed children and fixed or hug cross size.
+// Aspect ratios, min/max constraints and baseline alignment remain unsupported.
 func MeasurePortableFlex(ctx context.Context, frame FlexFrame, items []FlexItem) (Layout, []Layout, error) {
 	if err := ctx.Err(); err != nil {
 		return Layout{}, nil, err
@@ -22,8 +22,27 @@ func MeasurePortableFlex(ctx context.Context, frame FlexFrame, items []FlexItem)
 	if err := frame.validate(items); err != nil {
 		return Layout{}, nil, err
 	}
-	if frame.Wrap || frame.RTL || frame.DistributeLines || frame.Limits != (FlexLimits{}) || frame.Align == "BASELINE" {
+	if frame.Limits != (FlexLimits{}) || frame.Align == "BASELINE" || frame.DistributeLines && !frame.Wrap {
 		return Layout{}, nil, ErrPortableFlexUnsupported
+	}
+	if frame.RTL {
+		// Mirror the physical X axis after measuring with reflected
+		// padding. This preserves main/cross-axis alignment semantics
+		// for both rows and columns.
+		frame.RTL = false
+		frame.Padding[1], frame.Padding[3] = frame.Padding[3], frame.Padding[1]
+		root, positions, err := MeasurePortableFlex(ctx, frame, items)
+		if err != nil {
+			return Layout{}, nil, err
+		}
+		for i := range positions {
+			p := &positions[i]
+			p.X = root.Width - p.X - p.Width
+		}
+		return root, positions, ctx.Err()
+	}
+	if frame.Wrap {
+		return measurePortableWrap(ctx, frame, items)
 	}
 	row := frame.Direction == Row
 	mainSize, crossSize := float64(frame.Width), float64(frame.Height)

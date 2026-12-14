@@ -201,6 +201,20 @@
                 },
                 "hugHeight": {
                   "type": "boolean"
+                },
+                "wrap": {
+                  "type": "boolean"
+                },
+                "crossGap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "distributeLines": {
+                  "type": "boolean"
+                },
+                "rtl": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -225,6 +239,123 @@
                 "CENTER",
                 "MAX"
               ]
+            },
+            "grid": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "columns",
+                "rows"
+              ],
+              "properties": {
+                "columns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sizing"
+                    ],
+                    "properties": {
+                      "sizing": {
+                        "enum": [
+                          "FIXED",
+                          "FLEX",
+                          "HUG"
+                        ]
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "intrinsicMin": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "rows": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "sizing"
+                    ],
+                    "properties": {
+                      "sizing": {
+                        "enum": [
+                          "FIXED",
+                          "FLEX",
+                          "HUG"
+                        ]
+                      },
+                      "value": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 10000000
+                      },
+                      "intrinsicMin": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "columnGap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "rowGap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "padding": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  }
+                },
+                "hugHeight": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "cell": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "column": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1024
+                },
+                "row": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1024
+                },
+                "columnSpan": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1024
+                },
+                "rowSpan": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1024
+                }
+              }
             }
           }
         },

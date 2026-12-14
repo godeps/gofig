@@ -11,6 +11,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/godeps/gofig/codec"
@@ -111,7 +112,30 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				if cross {
 					counter = "RESIZE_TO_FIT"
 				}
-				spec.Layout.Stack = &codec.StackLayout{Direction: st.Direction, PrimarySize: primary, CounterSize: counter, Gap: st.Gap, Padding: st.Padding, Justify: st.Justify, Align: st.Align}
+				spec.Layout.Stack = &codec.StackLayout{Direction: st.Direction, PrimarySize: primary, CounterSize: counter, Gap: st.Gap, Padding: st.Padding, Justify: st.Justify, Align: st.Align, Wrap: st.Wrap, CrossGap: st.CrossGap}
+				if st.RTL {
+					spec.Layout.Stack.Flow = "RTL"
+				}
+				if st.DistributeLines {
+					spec.Layout.Stack.AlignContent = "SPACE_BETWEEN"
+				}
+			}
+			if layout.Grid != nil {
+				g := layout.Grid.CodecLayout()
+				spec.Layout.Grid = &g
+			}
+			if parentNode, ok := view.Node(parent); ok && !layout.Absolute {
+				pl, e := parentNode.NativeLayout()
+				if e != nil {
+					return e
+				}
+				if pl.Grid != nil {
+					cell := codec.GridCell{}
+					if layout.Cell != nil {
+						cell = layout.Cell.CodecCell()
+					}
+					spec.Layout.GridCell = &cell
+				}
 			}
 			spec.Layout.Absolute, spec.Layout.Grow, spec.Layout.Align = layout.Absolute, layout.Grow, layout.AlignSelf
 			if layout.Stretch {
@@ -193,7 +217,16 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 			case "opacity", "cornerRadius", "frameMaskDisabled",
 				"stackMode", "stackPrimarySizing", "stackCounterSizing", "stackJustify", "stackCounterAlign",
 				"stackSpacing", "stackVerticalPadding", "stackPaddingRight", "stackPaddingBottom", "stackHorizontalPadding", "stackPadding",
-				"stackChildPrimaryGrow", "stackChildAlignSelf", "stackPositioning":
+				"stackChildPrimaryGrow", "stackChildAlignSelf", "stackPositioning", "stackCounterSpacing", "stackCounterAlignContent":
+				return nil
+			case "stackWrap":
+				v, e := f.DecodeValue(ctx, raw, 512)
+				if e != nil {
+					return e
+				}
+				if v != "WRAP" && v != "NO_WRAP" {
+					report.add(id.String(), f.Name, "unsupported wrapping mode")
+				}
 				return nil
 			}
 		}
@@ -208,6 +241,47 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 			return def.Visit(ctx, raw, func(sub *kiwi.Field, _ []byte) error {
 				if !allowed[sub.Name] {
 					report.add(id.String(), f.Name+"."+sub.Name, "unmapped nested field")
+				}
+				return nil
+			})
+		}
+		if strings.HasPrefix(f.Name, "grid") {
+			containerField := false
+			childField := false
+			switch f.Name {
+			case "gridColumnGap", "gridRowGap", "gridColumns", "gridRows", "gridColumnsSizing", "gridRowsSizing", "gridAutoTracks":
+				containerField = true
+			case "gridColumnAnchor", "gridRowAnchor", "gridColumnSpan", "gridRowSpan", "gridChildHorizontalAlign", "gridChildVerticalAlign":
+				childField = true
+			}
+			parentNode, hasParent := source.Node(n.Parent)
+			if containerField && n.Stack.Direction == "GRID" || childField && hasParent && parentNode.Stack.Direction == "GRID" && !n.LayoutAbsolute {
+				value, e := f.DecodeValue(ctx, raw, 65536)
+				if e != nil {
+					return e
+				}
+				if literalGridRecord(f.Name, value) {
+					return nil
+				}
+			}
+			report.add(id.String(), f.Name, "unmapped grid declaration")
+			return nil
+		}
+		if n.Kind == "FRAME" && f.Name == "pluginData" {
+			return f.VisitRecords(ctx, raw, func(def *kiwi.Definition, record []byte) error {
+				fields := map[string]any{}
+				if e := def.Visit(ctx, record, func(sub *kiwi.Field, b []byte) error {
+					v, e := sub.DecodeValue(ctx, b, 65536)
+					if e != nil {
+						return e
+					}
+					fields[sub.Name] = v
+					return nil
+				}); e != nil {
+					return e
+				}
+				if !onlyKeys(fields, "pluginID", "key", "value") || fields["pluginID"] != "open-pencil" || fields["key"] != "layoutDirection" || (fields["value"] != "LTR" && fields["value"] != "RTL" && fields["value"] != "AUTO") {
+					report.add(id.String(), "pluginData", "unsupported layout plugin record")
 				}
 				return nil
 			})
@@ -334,10 +408,10 @@ func nativeStack(n codec.Node) (design.NativeLayout, error) {
 		return l, errors.New("unsupported child alignment")
 	}
 	s := n.Stack
-	if s.Direction == "" || s.Direction == "NONE" {
+	if s.Direction == "" || s.Direction == "NONE" || s.Direction == "GRID" {
 		return l, nil
 	}
-	if n.Kind != "FRAME" || s.Wrap || s.ReversesPaintOrder() || s.Flow != "" && s.Flow != "AUTO" || s.AlignContent != "" || s.State().UnsupportedReflow != "" {
+	if n.Kind != "FRAME" || s.ReversesPaintOrder() || s.Flow != "" && s.Flow != "AUTO" && s.Flow != "LTR" && s.Flow != "RTL" || s.AlignContent != "" && s.AlignContent != "SPACE_BETWEEN" || s.State().UnsupportedReflow != "" {
 		return l, errors.New("unsupported stack behavior")
 	}
 	if s.Direction != "HORIZONTAL" && s.Direction != "VERTICAL" {
@@ -363,7 +437,13 @@ func nativeStack(n codec.Node) (design.NativeLayout, error) {
 	if justify == "SPACE_BETWEEN" {
 		gap = 0
 	}
-	l.Stack = &design.Stack{Direction: s.Direction, Gap: gap, Padding: s.Padding, Justify: justify, Align: s.Align, HugWidth: hw, HugHeight: hh}
+	l.Stack = &design.Stack{Direction: s.Direction, Gap: gap, Padding: s.Padding, Justify: justify, Align: s.Align, HugWidth: hw, HugHeight: hh, Wrap: s.Wrap, CrossGap: s.CrossGap, DistributeLines: s.AlignContent == "SPACE_BETWEEN", RTL: s.Flow == "RTL"}
+	if !s.Wrap {
+		l.Stack.CrossGap = 0
+	}
+	if math.IsNaN(float64(l.Stack.CrossGap)) {
+		l.Stack.CrossGap = 0
+	}
 	return l, nil
 }
 
@@ -413,6 +493,7 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 	var nodes []design.Node
 	assets := map[string][]byte{}
 	usedImages := map[string]bool{}
+	gridChildren := map[codec.ID]codec.GridItemRecord{}
 	var walk func(codec.ID, string, int64) error
 	walk = func(id codec.ID, parent string, order int64) error {
 		if e := ctx.Err(); e != nil {
@@ -475,6 +556,22 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 				report.add(id.String(), "nodeSemantics", "lock/mask/component semantics not mapped")
 			}
 			layout, layoutErr := nativeStack(n)
+			if layoutErr == nil && n.Stack.Direction == "GRID" {
+				var g codec.GridLayout
+				var children map[codec.ID]codec.GridItemRecord
+				g, children, layoutErr = source.GridRecords(ctx, id)
+				if layoutErr == nil {
+					layout.Grid = nativeGrid(g)
+					for k, v := range children {
+						gridChildren[k] = v
+					}
+				}
+			}
+			if layoutErr == nil && !n.LayoutAbsolute {
+				if item, ok := gridChildren[id]; ok {
+					layoutErr = applyGridItem(&layout, item)
+				}
+			}
 			if layoutErr == nil {
 				layoutErr = target.SetNativeLayout(layout)
 			}

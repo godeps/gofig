@@ -9,31 +9,38 @@ import (
 	"fmt"
 	"maps"
 
+	"github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/render"
 )
 
-// LayoutExtension stores editable, portable, single-line auto layout.
+// LayoutExtension stores editable, portable auto layout.
 const LayoutExtension = "gofig.layout/v1"
 
 type Stack struct {
-	Direction string     `json:"direction"` // HORIZONTAL or VERTICAL
-	Gap       float32    `json:"gap,omitempty"`
-	Padding   [4]float32 `json:"padding,omitempty"` // top, right, bottom, left
-	Justify   string     `json:"justify,omitempty"` // MIN, CENTER, MAX, SPACE_BETWEEN
-	Align     string     `json:"align,omitempty"`   // MIN, CENTER, MAX
-	HugWidth  bool       `json:"hugWidth,omitempty"`
-	HugHeight bool       `json:"hugHeight,omitempty"`
+	Direction       string     `json:"direction"` // HORIZONTAL or VERTICAL
+	Gap             float32    `json:"gap,omitempty"`
+	Padding         [4]float32 `json:"padding,omitempty"` // top, right, bottom, left
+	Justify         string     `json:"justify,omitempty"` // MIN, CENTER, MAX, SPACE_BETWEEN
+	Align           string     `json:"align,omitempty"`   // MIN, CENTER, MAX
+	HugWidth        bool       `json:"hugWidth,omitempty"`
+	HugHeight       bool       `json:"hugHeight,omitempty"`
+	Wrap            bool       `json:"wrap,omitempty"`
+	CrossGap        float32    `json:"crossGap,omitempty"`
+	DistributeLines bool       `json:"distributeLines,omitempty"`
+	RTL             bool       `json:"rtl,omitempty"`
 }
 
 // NativeLayout declares both container and child layout behavior. Grow uses
 // zero basis on the parent's main axis; Stretch fills its cross axis.
 // Container children must retain their own independent dimensions.
 type NativeLayout struct {
-	Stack     *Stack  `json:"stack,omitempty"`
-	Absolute  bool    `json:"absolute,omitempty"`
-	Grow      float32 `json:"grow,omitempty"`
-	Stretch   bool    `json:"stretch,omitempty"`
-	AlignSelf string  `json:"alignSelf,omitempty"`
+	Stack     *Stack    `json:"stack,omitempty"`
+	Grid      *Grid     `json:"grid,omitempty"`
+	Cell      *GridCell `json:"cell,omitempty"`
+	Absolute  bool      `json:"absolute,omitempty"`
+	Grow      float32   `json:"grow,omitempty"`
+	Stretch   bool      `json:"stretch,omitempty"`
+	AlignSelf string    `json:"alignSelf,omitempty"`
 }
 
 func layoutLength(v float32) bool { return finite(v) && v >= 0 && v <= 10_000_000 }
@@ -62,6 +69,9 @@ func checkNativeLayout(n Node, l NativeLayout) error {
 	if (l.Grow != 0 || l.Stretch) && (n.Type == "FRAME" || n.Type == "GROUP") {
 		return errors.New("joint container fill sizing is not supported")
 	}
+	if err := checkGrid(n, l); err != nil {
+		return err
+	}
 	if l.Stack == nil {
 		return nil
 	}
@@ -74,8 +84,14 @@ func checkNativeLayout(n Node, l NativeLayout) error {
 	default:
 		return errors.New("invalid stack direction")
 	}
-	if !layoutLength(s.Gap) {
+	if !layoutLength(s.Gap) || !layoutLength(s.CrossGap) {
 		return errors.New("invalid stack gap")
+	}
+	if !s.Wrap && (s.CrossGap != 0 || s.DistributeLines) {
+		return errors.New("cross gap and line distribution require wrapping")
+	}
+	if s.Wrap && (s.Direction == "HORIZONTAL" && s.HugWidth || s.Direction == "VERTICAL" && s.HugHeight) {
+		return errors.New("wrapped stack requires fixed main-axis size")
 	}
 	for _, p := range s.Padding {
 		if !layoutLength(p) {
@@ -104,7 +120,7 @@ func (n Node) NativeLayout() (NativeLayout, error) {
 	if !ok {
 		return l, nil
 	}
-	if len(raw) > 4096 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+	if len(raw) > 256<<10 || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return l, errors.New("invalid layout extension")
 	}
 	if err := json.Unmarshal(raw, &l, json.RejectUnknownMembers(true)); err != nil {
@@ -188,6 +204,7 @@ func (d *Document) ResolveLayout(ctx context.Context) (map[string]render.Layout,
 		children := index[n.ID]
 		ids := make([]string, 0, len(children))
 		items := make([]render.FlexItem, 0, len(children))
+		var gridItems []codec.GridMeasureItem
 		for _, child := range children {
 			geometry, err := visit(child, depth+1)
 			if err != nil {
@@ -196,6 +213,34 @@ func (d *Document) ResolveLayout(ctx context.Context) (map[string]render.Layout,
 			cl, err := child.NativeLayout()
 			if err != nil {
 				return local, err
+			}
+			if l.Grid != nil {
+				if cl.AlignSelf != "" || cl.Grow != 0 && cl.Grow != 1 || child.Type == "TEXT" && (cl.Grow != 0 || cl.Stretch) {
+					return local, fmt.Errorf("unsupported grid child %s sizing", child.ID)
+				}
+				a, e := child.Appearance()
+				if e != nil {
+					return local, e
+				}
+				var cell codec.GridCell
+				if cl.Cell != nil {
+					cell = cl.Cell.CodecCell()
+					for _, axis := range [][3]int{{cell.Column, cell.ColumnSpan, len(l.Grid.Columns)}, {cell.Row, cell.RowSpan, len(l.Grid.Rows)}} {
+						span := max(1, axis[1])
+						if span > axis[2] || axis[0] > axis[2]-span+1 {
+							return local, fmt.Errorf("child %s grid anchor or span exceeds tracks", child.ID)
+						}
+					}
+				}
+				if a.Hidden || cl.Absolute {
+					continue
+				}
+				ids = append(ids, child.ID)
+				gridItems = append(gridItems, codec.GridMeasureItem{Width: geometry.Width, Height: geometry.Height, Cell: cell, Fill: [2]bool{cl.Grow == 1, cl.Stretch}})
+				continue
+			}
+			if cl.Cell != nil {
+				return local, fmt.Errorf("child %s requires grid parent", child.ID)
 			}
 			if l.Stack == nil {
 				if cl.Absolute || cl.Grow != 0 || cl.Stretch || cl.AlignSelf != "" {
@@ -222,13 +267,23 @@ func (d *Document) ResolveLayout(ctx context.Context) (map[string]render.Layout,
 			ids = append(ids, child.ID)
 			items = append(items, item)
 		}
+		if l.Grid != nil {
+			root, positions, e := codec.MeasureGridLayout(ctx, n.Width, n.Height, l.Grid.CodecLayout(), gridItems)
+			if e != nil {
+				return local, fmt.Errorf("grid %s: %w", n.ID, e)
+			}
+			local.Width, local.Height = root.Width, root.Height
+			for i, id := range ids {
+				changed[id] = positions[i]
+			}
+		}
 		if l.Stack != nil {
 			s := l.Stack
 			direction := render.Row
 			if s.Direction == "VERTICAL" {
 				direction = render.Column
 			}
-			root, positions, err := render.MeasurePortableFlex(ctx, render.FlexFrame{Direction: direction, Width: n.Width, Height: n.Height, Gap: s.Gap, Padding: s.Padding, Justify: s.Justify, Align: s.Align, HugWidth: s.HugWidth, HugHeight: s.HugHeight}, items)
+			root, positions, err := render.MeasurePortableFlex(ctx, render.FlexFrame{Direction: direction, Width: n.Width, Height: n.Height, Gap: s.Gap, Padding: s.Padding, Justify: s.Justify, Align: s.Align, HugWidth: s.HugWidth, HugHeight: s.HugHeight, Wrap: s.Wrap, CrossGap: s.CrossGap, DistributeLines: s.DistributeLines, RTL: s.RTL}, items)
 			if err != nil {
 				return local, fmt.Errorf("stack %s: %w", n.ID, err)
 			}

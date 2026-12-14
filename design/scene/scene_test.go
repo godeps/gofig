@@ -302,3 +302,50 @@ func TestNativeRichTextRaster(t *testing.T) {
 		t.Fatal("missing styled glyphs", red, blue)
 	}
 }
+
+func TestNativeGridDirectSceneParity(t *testing.T) {
+	d, err := design.New("Grid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := design.Node{Type: "FRAME", Parent: d.Pages()[0].ID, Width: 200, Height: 100}
+	if err = n.SetNativeLayout(design.NativeLayout{Grid: &design.Grid{Columns: []design.GridTrack{{Sizing: "FIXED", Value: 50}, {Sizing: "FLEX", Value: 1}}, Rows: []design.GridTrack{{Sizing: "FIXED", Value: 30}, {Sizing: "FIXED", Value: 30}}, ColumnGap: 10, RowGap: 10}}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := d.Add(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		n = design.Node{Type: "RECTANGLE", Parent: id, Width: 30, Height: 20, Fill: &design.Color{R: float32(i) / 2, B: 1, A: 1}}
+		if i == 1 {
+			if err = n.SetNativeLayout(design.NativeLayout{Cell: &design.GridCell{Column: 2, Row: 1}, Grow: 1, Stretch: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err = d.Add(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	viewport := preview.Viewport{Bounds: codec.Bounds{Width: 200, Height: 100}, Width: 200, Height: 100}
+	s, err := scene.Project(t.Context(), d, id, viewport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := reference(t.Context(), d, id, viewport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &raster.Renderer{}
+	a, err := r.PNG(t.Context(), s.Frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := r.PNG(t.Context(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a, b) {
+		t.Fatal("direct grid pixels differ from FIG")
+	}
+}

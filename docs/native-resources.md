@@ -12,8 +12,26 @@ extensions do not change the physical archive version.
 top/right/bottom/left padding, fixed or hug axes, main/cross alignment and
 child absolute positioning. Leaf children support main-axis grow and
 cross-axis stretch. Nested independent fixed/hug containers are evaluated
-bottom-up. Container fill sizing, wrapping, RTL stack order, grid, baseline,
-aspect constraints and min/max sizing are not supported by this subset.
+bottom-up. RTL is supported for the admitted single-line and wrapped
+layouts. Wrapped stacks use a fixed main-axis size, fixed child dimensions,
+crossGap and optional distributeLines (space between lines), with fixed or
+content-sized cross axis. Wrapped flexible children, container fill sizing,
+baseline alignment, aspect constraints and min/max sizing remain unsupported.
+
+A layout may alternatively declare `grid` (instead of `stack`) on a FRAME.
+Grid uses explicit columns and rows of FIXED, FLEX or HUG tracks, optional
+intrinsic minimum on flexible tracks, row/column gaps, padding and optional
+content-sized height. A child `cell` specifies one-based row/column anchors
+(zero is automatic) and spans (zero or one means one). Children are aligned
+to cell starts; leaf grow=1 fills the horizontal axis, stretch fills the
+vertical axis. Text and nested container fill sizing are rejected. Grid
+height hugging cannot use fractional rows. The pure Go
+`codec.MeasureGridLayout` function shares the FIG engine's explicit placement,
+track measurement and intrinsic sizing algorithm. It does not construct a FIG
+document. The original declarations are retained in native data.
+Strict authored FIG export/import checks saved grid positions and track
+semantics; unsupported grid declarations require the compatibility-backed
+path.
 
 The CGO-free `render.MeasurePortableFlex` calculates the admitted subset.
 `Document.ResolveLayout` exposes local derived geometry, and
