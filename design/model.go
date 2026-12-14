@@ -69,6 +69,7 @@ type Document struct {
 	nodes                map[string]Node
 	assets               map[string][]byte // immutable byte slices, keyed by content hash
 	orderHints           map[string]int64
+	children             *childCache
 	compatibilityObjects map[string][]byte
 }
 
@@ -104,15 +105,14 @@ func New(pageName string) (*Document, error) {
 	if e != nil {
 		return nil, e
 	}
-	d := &Document{manifest: Manifest{FormatVersion: FormatVersion, DataVersion: DataVersion, DocumentID: docID, RequiredFeatures: []string{}}, nodes: map[string]Node{page: {ID: page, Type: "PAGE", Name: pageName}}, assets: map[string][]byte{}}
+	d := &Document{children: &childCache{}, manifest: Manifest{FormatVersion: FormatVersion, DataVersion: DataVersion, DocumentID: docID, RequiredFeatures: []string{}}, nodes: map[string]Node{page: {ID: page, Type: "PAGE", Name: pageName}}, assets: map[string][]byte{}}
 	return d, d.Validate(context.Background())
 }
 func (d *Document) Children(parent string) []Node {
-	out := make([]Node, 0)
-	for _, n := range d.nodes {
-		if n.Parent == parent {
-			out = append(out, cloneNode(n))
-		}
+	ids := d.childIDs(parent)
+	out := make([]Node, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, cloneNode(d.nodes[id]))
 	}
 	slices.SortFunc(out, func(a, b Node) int {
 		if a.Order < b.Order {
@@ -185,6 +185,7 @@ func (d *Document) Add(n Node) (string, error) {
 		parent = d.nodes[parent].Parent
 	}
 	d.nodes[id] = cloneNode(n)
+	d.addChild(n.Parent, id)
 	return id, nil
 }
 func (d *Document) Update(n Node) error {
@@ -221,10 +222,7 @@ func (d *Document) Delete(id string) error {
 	if d.HasCompatibility() && sourceRecord(n) {
 		return errors.New("deleting an imported record is not yet supported")
 	}
-	children := make(map[string][]string)
-	for _, n := range d.nodes {
-		children[n.Parent] = append(children[n.Parent], n.ID)
-	}
+	children := d.childMap()
 	queue := []string{id}
 	seen := map[string]bool{}
 	for len(queue) > 0 {
@@ -239,8 +237,12 @@ func (d *Document) Delete(id string) error {
 			return errors.New("subtree contains imported source records")
 		}
 	}
+	d.removeChild(n.Parent, id)
 	for id := range seen {
 		delete(d.nodes, id)
+		if d.children != nil && d.children.byParent != nil {
+			delete(d.children.byParent, id)
+		}
 	}
 	return nil
 }
@@ -262,6 +264,7 @@ func (d *Document) Reparent(id, parent string) error {
 	if e != nil {
 		return e
 	}
+	oldParent := n.Parent
 	n.Parent = parent
 	n.Order = order
 	if e := d.checkNode(n); e != nil {
@@ -274,6 +277,8 @@ func (d *Document) Reparent(id, parent string) error {
 		p = d.nodes[p].Parent
 	}
 	d.nodes[id] = n
+	d.removeChild(oldParent, id)
+	d.addChild(parent, id)
 	return nil
 }
 func (d *Document) AddAsset(data []byte) (string, error) {
@@ -504,7 +509,7 @@ func cloneNode(n Node) Node {
 // Edit validates and commits a complete transaction. Asset bytes are immutable
 // and shared; callers must not mutate them in-place.
 func (d *Document) Edit(ctx context.Context, apply func(*Document) error) error {
-	draft := &Document{manifest: d.manifest, nodes: make(map[string]Node, len(d.nodes)), assets: maps.Clone(d.assets)}
+	draft := &Document{children: &childCache{}, manifest: d.manifest, nodes: make(map[string]Node, len(d.nodes)), assets: maps.Clone(d.assets)}
 	draft.manifest.RequiredFeatures = slices.Clone(d.manifest.RequiredFeatures)
 	draft.manifest.Compatibility = copyCompatibility(d.manifest.Compatibility)
 	draft.compatibilityObjects = maps.Clone(d.compatibilityObjects)
@@ -572,7 +577,7 @@ func (d *Document) ChildIndex() map[string][]Node {
 // FromRecords creates a validated native model using caller-supplied stable IDs.
 // Intended for format adapters; all records and assets are defensively copied.
 func FromRecords(ctx context.Context, id string, records []Node, assets map[string][]byte) (*Document, error) {
-	d := &Document{manifest: Manifest{FormatVersion: FormatVersion, DataVersion: DataVersion, DocumentID: id, RequiredFeatures: []string{}}, nodes: make(map[string]Node, len(records)), assets: make(map[string][]byte, len(assets))}
+	d := &Document{children: &childCache{}, manifest: Manifest{FormatVersion: FormatVersion, DataVersion: DataVersion, DocumentID: id, RequiredFeatures: []string{}}, nodes: make(map[string]Node, len(records)), assets: make(map[string][]byte, len(assets))}
 	for _, n := range records {
 		if _, ok := d.nodes[n.ID]; ok {
 			return nil, errors.New("duplicate node id")

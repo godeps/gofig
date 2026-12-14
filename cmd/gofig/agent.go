@@ -3,32 +3,28 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	_ "embed"
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/godeps/gofig"
 	"github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/design"
+	"github.com/godeps/gofig/operations"
 	"github.com/godeps/gofig/render"
+	"github.com/godeps/gofig/render/pure"
 )
 
-//go:embed operations.schema.json
-var operationSchema []byte
-
 const maxOpsBytes = 16 << 20
-const maxOps = 10000
-const maxAssetBytes = 64 << 20
+const maxOps = operations.MaxOps
+const maxAssetBytes = operations.MaxAssetBytes
 
 type agentError struct {
 	Code           string `json:"code"`
@@ -60,6 +56,8 @@ func agentCommand(ctx context.Context, cmd string, args []string, out, stderr io
 			cmd = "inspect"
 		}
 		err = queryAgent(ctx, cmd, args, out, stderr)
+	case "analyze":
+		err = analyzeAgent(ctx, args, out, stderr)
 	case "apply":
 		err = applyAgent(ctx, args, out, stderr)
 	case "render":
@@ -82,7 +80,7 @@ func agentCommand(ctx context.Context, cmd string, args []string, out, stderr io
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			code = "cancelled"
 		}
-		if errors.Is(err, render.ErrUnavailable) {
+		if errors.Is(err, render.ErrUnavailable) || errors.Is(err, pure.ErrUnsupported) {
 			code = "unsupported"
 		}
 		if errors.Is(err, os.ErrExist) {
@@ -111,11 +109,11 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 			}
 		}
 	}
-	operations := []string{"add", "rename", "set-text", "resize", "set-position", "set-fill", "set-typography", "reparent", "delete", "replace-image"}
+	names := operations.Names()
 	result := map[string]any{"schemaVersion": 1, "ok": true}
 	switch cmd {
 	case "schema":
-		_, err := out.Write(operationSchema)
+		_, err := out.Write(operations.Schema())
 		return err
 	case "version":
 		result["version"] = version
@@ -129,16 +127,18 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeFormatExperimental"] = true
 		result["nativeModelTypes"] = []string{"PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT"}
 		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "native render uses derived in-memory FIG model", "native font weight editing not yet supported"}
-		result["operations"] = operations
+		result["operations"] = names
 		result["nativeRenderer"] = nativeBuild
-		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
-		result["renderRequiresNative"] = true
+		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
+		result["renderRequiresNative"] = true // default backend, retained for older clients
+		result["pureRenderer"] = true
+		result["renderBackends"] = []string{"native", "pure"}
 		result["lookupValidationScopes"] = []string{"fig-structure-and-selected-layer", "gofig-selected-record"}
 		result["experimentalCompactFIG"] = true
 	default:
-		result["operations"] = operations
+		result["operations"] = names
 		result["protocol"] = "gofig.agent/v1"
-		result["schemaPath"] = "cmd/gofig/operations.schema.json"
+		result["schemaPath"] = "operations/operations.schema.json"
 	}
 	return writeJSON(out, result)
 }
@@ -346,29 +346,28 @@ func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.W
 	return writeJSON(out, reply)
 }
 
-type operation struct {
-	Op         string        `json:"op"`
-	ID         string        `json:"id,omitempty"`
-	Ref        string        `json:"ref,omitempty"`
-	Parent     string        `json:"parent,omitempty"`
-	Kind       string        `json:"type,omitempty"`
-	Name       *string       `json:"name,omitempty"`
-	Text       *string       `json:"text,omitempty"`
-	X          *float32      `json:"x,omitempty"`
-	Y          *float32      `json:"y,omitempty"`
-	Width      *float32      `json:"width,omitempty"`
-	Height     *float32      `json:"height,omitempty"`
-	Color      *design.Color `json:"color,omitempty"`
-	Font       string        `json:"font,omitempty"`
-	FontStyle  string        `json:"fontStyle,omitempty"`
-	FontSize   *float32      `json:"fontSize,omitempty"`
-	FontWeight *float32      `json:"fontWeight,omitempty"`
-	Image      string        `json:"image,omitempty"`
+type operation = operations.Operation
+type operationBatch = operations.Batch
+
+func opOptions() operations.Options {
+	return operations.Options{DefaultFont: defaultComposeFont, LoadImage: func(ctx context.Context, ref string) ([]byte, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return fileBytes(ref, maxAssetBytes)
+	}}
 }
-type operationBatch struct {
-	SchemaVersion    int         `json:"schemaVersion"`
-	ExpectedRevision string      `json:"expectedRevision,omitempty"`
-	Operations       []operation `json:"operations"`
+
+func wrapBatchError(err error) error {
+	var detail *operations.BatchError
+	if !errors.As(err, &detail) {
+		return err
+	}
+	var index *int
+	if detail.Index >= 0 {
+		index = &detail.Index
+	}
+	return &agentError{Code: detail.Code, Message: detail.Error(), OperationIndex: index, Details: detail.Details}
 }
 
 func boundedRead(r io.Reader, max int64) ([]byte, error) {
@@ -443,7 +442,7 @@ func applyAgent(ctx context.Context, args []string, out, stderr io.Writer) error
 	}
 	var aggregate int64
 	for i, op := range batch.Operations {
-		if err := validateOperation(op); err != nil {
+		if err := operations.Validate(op); err != nil {
 			return &agentError{Code: "invalid_arguments", Message: err.Error(), OperationIndex: &i}
 		}
 		if op.Image != "" {
@@ -484,35 +483,9 @@ func applyAgent(ctx context.Context, args []string, out, stderr io.Writer) error
 			return agentErr("revision_conflict", errors.New("input SHA256 does not match expectedRevision"))
 		}
 	}
-	defaultFont := ""
-	refs := map[string]fig.ID{}
-	changed := make([]string, 0, len(batch.Operations))
-	err = doc.Edit(func(draft *fig.Document) error {
-		for i, op := range batch.Operations {
-			if e := ctx.Err(); e != nil {
-				return e
-			}
-			if op.Op == "add" && op.Kind == "TEXT" && op.Font == "" {
-				if defaultFont == "" {
-					defaultFont = defaultComposeFont()
-				}
-				op.Font = defaultFont
-			}
-			id, e := executeOperation(ctx, draft, op, refs)
-			if e != nil {
-				code := "operation_failed"
-				var detail *agentError
-				if errors.As(e, &detail) {
-					code = detail.Code
-				}
-				return &agentError{Code: code, Message: e.Error(), OperationIndex: &i}
-			}
-			changed = append(changed, id.String())
-		}
-		return nil
-	})
+	result, err := operations.ApplyFIG(ctx, doc, batch.Operations, opOptions())
 	if err != nil {
-		return err
+		return wrapBatchError(err)
 	}
 	if *dry {
 		err = doc.Write(ctx, io.Discard)
@@ -522,155 +495,7 @@ func applyAgent(ctx context.Context, args []string, out, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
-	mapped := map[string]string{}
-	for k, v := range refs {
-		mapped[k] = v.String()
-	}
-	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "dryRun": *dry, "output": *dest, "targetIDs": changed, "refs": mapped})
-}
-func resolveID(d *fig.Document, value string, refs map[string]fig.ID) (fig.ID, error) {
-	if value == "$page" {
-		return d.Pages()[0], nil
-	}
-	if strings.HasPrefix(value, "$") {
-		id, ok := refs[value[1:]]
-		if !ok {
-			return id, errors.New("unknown temporary reference")
-		}
-		return id, nil
-	}
-	return fig.ParseID(value)
-}
-func figColor(c *design.Color) *fig.Color {
-	if c == nil {
-		return nil
-	}
-	return &fig.Color{R: c.R, G: c.G, B: c.B, A: c.A}
-}
-func number(p *float32, defaultValue float32) float32 {
-	if p != nil {
-		return *p
-	}
-	return defaultValue
-}
-func str(p *string) string {
-	if p != nil {
-		return *p
-	}
-	return ""
-}
-func executeOperation(ctx context.Context, d *fig.Document, o operation, refs map[string]fig.ID) (fig.ID, error) {
-	if o.Op == "add" {
-		if o.Kind == "PAGE" {
-			if o.Parent != "" || o.Width != nil || o.Height != nil || o.X != nil || o.Y != nil || o.Color != nil || o.Image != "" {
-				return fig.ID{}, errors.New("page cannot have parent or geometry")
-			}
-			if o.Ref != "" {
-				if strings.HasPrefix(o.Ref, "$") || o.Ref == "page" {
-					return fig.ID{}, errors.New("invalid temporary reference")
-				}
-				if _, ok := refs[o.Ref]; ok {
-					return fig.ID{}, errors.New("duplicate reference")
-				}
-			}
-			id, e := d.AddPage(ctx, str(o.Name))
-			if e == nil && o.Ref != "" {
-				refs[o.Ref] = id
-			}
-			return id, e
-		}
-
-		parent, e := resolveID(d, o.Parent, refs)
-		if e != nil {
-			return fig.ID{}, e
-		}
-		if o.Width == nil || o.Height == nil {
-			return fig.ID{}, errors.New("add requires width and height")
-		}
-		if o.Ref != "" {
-			if strings.HasPrefix(o.Ref, "$") || o.Ref == "page" {
-				return fig.ID{}, errors.New("invalid temporary reference")
-			}
-			if _, ok := refs[o.Ref]; ok {
-				return fig.ID{}, errors.New("duplicate temporary reference")
-			}
-		}
-		spec := fig.LayerSpec{Parent: parent, Kind: o.Kind, Name: str(o.Name), Bounds: fig.Bounds{X: number(o.X, 0), Y: number(o.Y, 0), Width: *o.Width, Height: *o.Height}, Solid: figColor(o.Color), Text: str(o.Text), FontFamily: o.Font, FontStyle: o.FontStyle, FontSize: number(o.FontSize, 16)}
-		if o.Image != "" {
-			spec.Image, e = fileBytes(o.Image, maxAssetBytes)
-			if e != nil {
-				return fig.ID{}, e
-			}
-		}
-		if o.Kind == "TEXT" {
-			if spec.FontFamily == "" {
-				spec.FontFamily = defaultComposeFont()
-			}
-			if spec.FontStyle == "" {
-				spec.FontStyle = "Regular"
-			}
-		}
-		id, e := d.AddLayer(ctx, spec)
-		if e == nil && o.Ref != "" {
-			refs[o.Ref] = id
-		}
-		return id, e
-	}
-	id, e := resolveID(d, o.ID, refs)
-	if e != nil {
-		return id, e
-	}
-	switch o.Op {
-	case "rename":
-		if o.Name == nil {
-			return id, errors.New("rename requires name")
-		}
-		e = d.Rename(ctx, id, *o.Name)
-	case "set-text":
-		if o.Text == nil {
-			return id, errors.New("set-text requires text")
-		}
-		e = d.SetText(ctx, id, *o.Text)
-	case "resize":
-		if o.Width != nil && o.Height != nil {
-			e = d.Resize(ctx, id, *o.Width, *o.Height)
-		} else if o.Width != nil {
-			e = d.ResizeAxis(ctx, id, "width", *o.Width)
-		} else if o.Height != nil {
-			e = d.ResizeAxis(ctx, id, "height", *o.Height)
-		} else {
-			e = errors.New("resize requires width or height")
-		}
-	case "set-position":
-		e = d.SetPosition(ctx, id, o.X, o.Y)
-	case "set-fill":
-		if o.Color == nil {
-			return id, errors.New("set-fill requires color")
-		}
-		e = d.SetSolidFill(ctx, id, *figColor(o.Color))
-	case "replace-image":
-		if o.Image == "" {
-			return id, errors.New("replace-image requires image")
-		}
-		data, err := fileBytes(o.Image, maxAssetBytes)
-		if err != nil {
-			return id, err
-		}
-		e = d.SetImageFill(ctx, id, data)
-	case "set-typography":
-		e = d.SetTextTypography(ctx, id, o.FontSize, o.FontWeight)
-	case "delete":
-		e = d.Delete(ctx, id)
-	case "reparent":
-		var p fig.ID
-		p, e = resolveID(d, o.Parent, refs)
-		if e == nil {
-			e = d.Reparent(ctx, id, p)
-		}
-	default:
-		e = agentErr("unsupported", fmt.Errorf("unsupported operation %q", o.Op))
-	}
-	return id, e
+	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "dryRun": *dry, "output": *dest, "targetIDs": result.TargetIDs, "refs": result.Refs})
 }
 
 type fontList []string
@@ -690,6 +515,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "node ID")
 	dest := f.String("output", "", "new PNG")
+	backend := f.String("backend", "native", "native or pure (restricted preview)")
 	x := f.Float64("x", 0, "viewport x")
 	y := f.Float64("y", 0, "viewport y")
 	w := f.Float64("width", 0, "viewport width")
@@ -701,7 +527,10 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	if err := parseFlags(f, args); err != nil {
 		return err
 	}
-	if !nativeBuild {
+	if *backend != "native" && *backend != "pure" {
+		return agentErr("invalid_arguments", errors.New("unknown render backend"))
+	}
+	if *backend == "native" && !nativeBuild {
 		return render.ErrUnavailable
 	}
 	if *dest == "" || *idText == "" || *w <= 0 || *h <= 0 || math.IsInf(*w, 0) || math.IsInf(*h, 0) || *pw < 1 || *ph < 1 || *pw > 4096 || *ph > 4096 {
@@ -711,7 +540,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 		if *compact {
 			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
 		}
-		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, out)
+		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, *backend, out)
 	}
 	doc, src, err := openAgent(ctx, *input, *compact)
 	if err != nil {
@@ -722,16 +551,13 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	if err != nil {
 		return err
 	}
-	r, err := render.NewRenderer(fonts)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	frame, err := doc.PreviewWithRenderer(ctx, id, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, r)
-	if err != nil {
-		return err
-	}
-	png, err := r.PNG(ctx, frame)
+	vp := fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}
+	png, err := renderWithBackend(ctx, *backend, fonts, func(r *render.Renderer) (render.Frame, error) {
+		if r == nil {
+			return doc.Preview(ctx, id, vp)
+		}
+		return doc.PreviewWithRenderer(ctx, id, vp, r)
+	})
 	if err != nil {
 		return err
 	}
@@ -817,39 +643,4 @@ func mergeAgent(ctx context.Context, args []string, out, stderr io.Writer) error
 		return err
 	}
 	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": *dest})
-}
-
-func validateOperation(o operation) error {
-	allowed := map[string][]string{
-		"add":    {"ref", "parent", "type", "name", "text", "x", "y", "width", "height", "color", "font", "fontStyle", "fontSize", "image"},
-		"rename": {"id", "name"}, "set-text": {"id", "text"}, "resize": {"id", "width", "height"},
-		"set-position": {"id", "x", "y"}, "set-fill": {"id", "color"}, "replace-image": {"id", "image"},
-		"set-typography": {"id", "fontSize", "fontWeight"}, "reparent": {"id", "parent"}, "delete": {"id"},
-	}
-	fields, ok := allowed[o.Op]
-	if !ok {
-		return fmt.Errorf("unknown operation %q", o.Op)
-	}
-	present := map[string]bool{"id": o.ID != "", "ref": o.Ref != "", "parent": o.Parent != "", "type": o.Kind != "", "name": o.Name != nil, "text": o.Text != nil, "x": o.X != nil, "y": o.Y != nil, "width": o.Width != nil, "height": o.Height != nil, "color": o.Color != nil, "font": o.Font != "", "fontStyle": o.FontStyle != "", "fontSize": o.FontSize != nil, "fontWeight": o.FontWeight != nil, "image": o.Image != ""}
-	for name, yes := range present {
-		if yes && !slices.Contains(fields, name) {
-			return fmt.Errorf("field %s is not allowed for %s", name, o.Op)
-		}
-	}
-	if o.Op == "add" {
-		if o.Kind == "" || o.Kind != "PAGE" && (o.Parent == "" || o.Width == nil || o.Height == nil) {
-			return errors.New("add requires type, parent and dimensions (except page)")
-		}
-		if o.Kind != "TEXT" && (o.Text != nil || o.Font != "" || o.FontStyle != "" || o.FontSize != nil) {
-			return errors.New("text attributes require TEXT")
-		}
-		if o.Image != "" && (o.Kind != "RECTANGLE" || o.Color != nil) {
-			return errors.New("image requires a rectangle without solid fill")
-		}
-		return nil
-	}
-	if o.ID == "" {
-		return errors.New("operation requires id")
-	}
-	return nil
 }

@@ -1,0 +1,375 @@
+// Package pure implements a bounded, CGO-free raster backend for basic
+// GoFIG previews. Unsupported native drawing features fail explicitly.
+// The backend is not a pixel-identical replacement for Skia.
+package pure
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	_ "image/jpeg"
+	"image/png"
+	"math"
+	"reflect"
+	"strings"
+
+	"github.com/godeps/gofig/codec"
+	"github.com/godeps/gofig/render"
+	"github.com/godeps/gofig/render/fontfallback"
+	"github.com/godeps/gofig/render/textlayout"
+	"golang.org/x/image/math/fixed"
+	"golang.org/x/image/vector"
+	_ "golang.org/x/image/webp"
+)
+
+// ErrUnsupported identifies a drawing feature outside the pure backend.
+var ErrUnsupported = errors.New("gofig pure renderer: unsupported drawing")
+
+// Renderer reuses the provided immutable font catalog. A nil catalog is
+// accepted for frames without text. No fonts are installed or fetched.
+type Renderer struct {
+	Fonts *fontfallback.Catalog
+}
+
+var _ render.PNGBackend = (*Renderer)(nil)
+
+func ink(argb uint32) color.NRGBA {
+	return color.NRGBA{R: uint8(argb >> 16), G: uint8(argb >> 8), B: uint8(argb), A: uint8(argb >> 24)}
+}
+
+func rect(d render.Draw) (image.Rectangle, error) {
+	a := d.Transform
+	if a[1] != 0 || a[3] != 0 || a[0] <= 0 || a[4] <= 0 {
+		return image.Rectangle{}, ErrUnsupported
+	}
+	x, y := float64(a[2]), float64(a[5])
+	x2, y2 := x+float64(d.Width)*float64(a[0]), y+float64(d.Height)*float64(a[4])
+	for _, v := range []float64{x, y, x2, y2} {
+		if math.Abs(v) > 1<<24 || v != math.Trunc(v) {
+			return image.Rectangle{}, ErrUnsupported
+		}
+	}
+	return image.Rect(int(x), int(y), int(x2), int(y2)), nil
+}
+
+// admit is an allowlist. A new Draw field is rejected unless its zero value
+// is present or its semantics have explicitly been reviewed here.
+func admit(d render.Draw) error {
+	check := d
+	check.Op = 0
+	check.Transform = [6]float32{}
+	check.Width = 0
+	check.Height = 0
+	check.ARGB = 0
+	// These flags describe silhouette capture for effects, which this
+	// backend does not admit. They do not change ordinary source-over paint.
+	check.CastsShadow = false
+	check.OpaquePaint = false
+	check.ShadowStroke = false
+	switch d.Op {
+	case render.Rectangle:
+		check.Radius = 0
+		// Integer-aligned solid rectangles already have hard coverage.
+		if d.Radius == 0 {
+			check.HardCoverage = false
+		}
+	case render.Ellipse, render.BeginClip:
+	case render.BeginOpacityGroup:
+		// Only full unbounded normal-opacity groups; masks and bounded
+		// native group transforms must be evaluated by another backend.
+		if d.Transform != ([6]float32{}) || d.Width != 0 || d.Height != 0 {
+			return ErrUnsupported
+		}
+	case render.EndGroup:
+		if d.Transform != [6]float32{} || d.Width != 0 || d.Height != 0 || d.ARGB != 0 {
+			return ErrUnsupported
+		}
+	case render.Image:
+		if d.ImageFit == render.ImageTile || d.ARGB>>24 != 255 {
+			return ErrUnsupported
+		}
+		check.Encoded = nil
+		check.ImageFit = 0
+		check.ImageCrop = nil
+	case render.Path:
+		check.Encoded = nil
+	case render.Text:
+		if d.FontWeight != 0 && d.FontWeight != 400 || d.FontSize < 8 || d.FontSize > 130 ||
+			d.TextAlign != "" && d.TextAlign != "LEFT" || d.TextValign != "" && d.TextValign != "TOP" ||
+			d.Decoration != "" && d.Decoration != "NONE" || d.MaxLines < 0 {
+			return ErrUnsupported
+		}
+		// The native model often includes an empty decoration description
+		// and a default black value, neither is active without decoration.
+		if d.DecorationPaint.Style != "" && d.DecorationPaint.Style != "NONE" ||
+			d.DecorationPaint.HasColor || d.DecorationPaint.HasThickness ||
+			d.DecorationPaint.HasOffset || d.DecorationPaint.Continuous ||
+			d.DecorationPaint.Thickness != 0 || d.DecorationPaint.Offset != 0 {
+			return ErrUnsupported
+		}
+		check.DecorationPaint = render.DecorationPaint{}
+		check.Characters = ""
+		check.FontFamily = ""
+		check.FontSize = 0
+		check.FontWeight = 0
+		check.TextAlign = ""
+		check.TextValign = ""
+		check.Decoration = ""
+		check.MaxLines = 0
+	default:
+		return ErrUnsupported
+	}
+	if !reflect.DeepEqual(check, render.Draw{}) {
+		return ErrUnsupported
+	}
+	return nil
+}
+
+// PNG validates and rasterizes an axis-aligned preview. Clip rectangles,
+// uniform rounded rectangles/ellipses, opacity groups, nonzero paths, opaque image placement and
+// simple left/top regular text are admitted. No effect or blend fallback
+// is performed. Geometry must be integer-aligned except vector paths.
+func (r *Renderer) PNG(ctx context.Context, f render.Frame) ([]byte, error) {
+	dst, err := r.Raster(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err = png.Encode(&out, dst); err != nil {
+		return nil, err
+	}
+	if err = ctx.Err(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// Raster returns a new RGBA image. Per-call decoded assets are reused and
+// limited by a total pixel budget; there is no unbounded global cache.
+func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, error) {
+	if err := f.Validate(ctx); err != nil {
+		return nil, err
+	}
+	for i, d := range f.Draws {
+		if err := admit(d); err != nil {
+			return nil, fmt.Errorf("draw %d (op %d): %w", i, d.Op, err)
+		}
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))
+	draw.Draw(dst, dst.Bounds(), image.NewUniform(ink(f.BackgroundARGB)), image.Point{}, draw.Src)
+	type state struct {
+		canvas     *image.RGBA
+		clip       image.Rectangle
+		groupAlpha uint8
+		opacity    bool
+	}
+	stack := []state{{canvas: dst, clip: dst.Bounds()}}
+	var layerPixels int64
+	images := map[[32]byte]image.Image{}
+	var pixels int64
+	for i, d := range f.Draws {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		current := stack[len(stack)-1]
+		clip := current.clip
+		target := current.canvas
+		fail := func(err error) (*image.RGBA, error) { return nil, fmt.Errorf("draw %d (op %d): %w", i, d.Op, err) }
+		switch d.Op {
+		case render.EndGroup:
+			stack = stack[:len(stack)-1]
+			if current.opacity {
+				parent := stack[len(stack)-1]
+				if !current.clip.Empty() {
+					draw.DrawMask(parent.canvas, current.clip, current.canvas, current.clip.Min, image.NewUniform(color.Alpha{A: current.groupAlpha}), image.Point{}, draw.Over)
+				}
+				layerPixels -= int64(current.clip.Dx()) * int64(current.clip.Dy())
+			}
+			continue
+		case render.BeginOpacityGroup:
+			count := int64(clip.Dx()) * int64(clip.Dy())
+			if layerPixels+count > 32<<20 {
+				return fail(errors.New("opacity group pixel budget exceeded"))
+			}
+			layerPixels += count
+			stack = append(stack, state{canvas: image.NewRGBA(clip), clip: clip, opacity: true, groupAlpha: uint8(d.ARGB >> 24)})
+			continue
+		case render.Path:
+			if !clip.Empty() {
+				if err := path(ctx, target, clip, d); err != nil {
+					return fail(err)
+				}
+			}
+			continue
+		}
+		box, err := rect(d)
+		if err != nil {
+			return fail(err)
+		}
+		visible := box.Intersect(clip)
+		if d.Op == render.BeginClip {
+			stack = append(stack, state{canvas: target, clip: visible})
+			continue
+		}
+		if visible.Empty() {
+			continue
+		}
+		switch d.Op {
+		case render.Rectangle:
+			if d.Radius == 0 {
+				draw.Draw(target, visible, image.NewUniform(ink(d.ARGB)), image.Point{}, draw.Over)
+			} else {
+				rounded(target, visible, box, float32(d.Radius*d.Transform[0]), float32(d.Radius*d.Transform[4]), d.ARGB)
+			}
+		case render.Ellipse:
+			rounded(target, visible, box, float32(box.Dx())/2, float32(box.Dy())/2, d.ARGB)
+		case render.Image:
+			key := sha256.Sum256(d.Encoded)
+			src, ok := images[key]
+			if !ok {
+				cfg, _, err := image.DecodeConfig(bytes.NewReader(d.Encoded))
+				if err != nil {
+					return fail(err)
+				}
+				count := int64(cfg.Width) * int64(cfg.Height)
+				if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || count > 16<<20 || pixels+count > 32<<20 {
+					return fail(errors.New("decoded image budget exceeded"))
+				}
+				src, _, err = image.Decode(bytes.NewReader(d.Encoded))
+				if err != nil {
+					return fail(err)
+				}
+				images[key] = src
+				pixels += count
+			}
+			if err := render.DrawImagePlacement(target.SubImage(clip).(*image.RGBA), box, src, d); err != nil {
+				return fail(err)
+			}
+		case render.Text:
+			if strings.TrimSpace(d.Characters) == "" {
+				continue
+			}
+			if err := r.text(target, visible, box, d); err != nil {
+				return fail(err)
+			}
+		}
+	}
+	return dst, ctx.Err()
+}
+
+// rounded approximates quarter-ellipses with standard cubic Beziers.
+// Raster storage is bounded to the visible rectangle, not the whole frame.
+func rounded(dst *image.RGBA, visible, box image.Rectangle, rx, ry float32, argb uint32) {
+	rx = min(rx, float32(box.Dx())/2)
+	ry = min(ry, float32(box.Dy())/2)
+	if rx <= 0 || ry <= 0 {
+		draw.Draw(dst, visible, image.NewUniform(ink(argb)), image.Point{}, draw.Over)
+		return
+	}
+	x, y := float32(box.Min.X-visible.Min.X), float32(box.Min.Y-visible.Min.Y)
+	r, b := x+float32(box.Dx()), y+float32(box.Dy())
+	const k float32 = 0.55228475
+	v := vector.NewRasterizer(visible.Dx(), visible.Dy())
+	v.MoveTo(x+rx, y)
+	v.LineTo(r-rx, y)
+	v.CubeTo(r-rx+k*rx, y, r, y+ry-k*ry, r, y+ry)
+	v.LineTo(r, b-ry)
+	v.CubeTo(r, b-ry+k*ry, r-rx+k*rx, b, r-rx, b)
+	v.LineTo(x+rx, b)
+	v.CubeTo(x+rx-k*rx, b, x, b-ry+k*ry, x, b-ry)
+	v.LineTo(x, y+ry)
+	v.CubeTo(x, y+ry-k*ry, x+rx-k*rx, y, x+rx, y)
+	v.ClosePath()
+	v.Draw(dst, visible, image.NewUniform(ink(argb)), image.Point{})
+}
+
+func (r *Renderer) text(dst *image.RGBA, visible, box image.Rectangle, d render.Draw) error {
+	if r == nil || r.Fonts == nil {
+		return errors.New("font catalog required")
+	}
+	if d.Transform[0] != d.Transform[4] {
+		return ErrUnsupported
+	}
+	size := float64(d.FontSize) * float64(d.Transform[0])
+	spec := textlayout.Constraints{Text: d.Characters, FontFamily: d.FontFamily, FontSize: size, MinFontSize: size, Width: box.Dx(), Height: box.Dy(), MaxLines: int(d.MaxLines), Policy: textlayout.WrapOnly}
+	fit, err := textlayout.Layout(r.Fonts, spec)
+	if err != nil {
+		return err
+	}
+	// Preserve the original baseline even when the clip cuts the text frame.
+	sub := dst.SubImage(visible).(*image.RGBA)
+	base := box.Min.Y + int(math.Ceil(fit.FontSize*1.12))
+	advance := int(math.Ceil(fit.FontSize * 1.23))
+	for i, line := range fit.Lines {
+		if err := r.Fonts.DrawLine(sub, line, fixed.P(box.Min.X, base+i*advance), fit.FontSize, ink(d.ARGB), d.FontFamily); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func path(ctx context.Context, dst *image.RGBA, clip image.Rectangle, d render.Draw) error {
+	cmds, err := codec.TransformPath(ctx, d.Encoded, d.Transform)
+	if err != nil {
+		return err
+	}
+	if len(cmds) == 0 || len(cmds) > 64<<10 {
+		return ErrUnsupported
+	}
+	v := vector.NewRasterizer(clip.Dx(), clip.Dy())
+	for len(cmds) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		kind := cmds[0]
+		cmds = cmds[1:]
+		n := 0
+		switch kind {
+		case 0:
+		case 1, 2:
+			n = 2
+		case 3:
+			n = 4
+		case 4:
+			n = 6
+		default:
+			return ErrUnsupported
+		}
+		if len(cmds) < n*4 {
+			return errors.New("truncated vector command")
+		}
+		var p [6]float32
+		for i := range n {
+			p[i] = math.Float32frombits(binary.LittleEndian.Uint32(cmds[i*4:]))
+			if math.IsNaN(float64(p[i])) || math.IsInf(float64(p[i]), 0) || math.Abs(float64(p[i])) > 1<<24 {
+				return ErrUnsupported
+			}
+			if i%2 == 0 {
+				p[i] -= float32(clip.Min.X)
+			} else {
+				p[i] -= float32(clip.Min.Y)
+			}
+		}
+		cmds = cmds[n*4:]
+		switch kind {
+		case 0:
+			v.ClosePath()
+		case 1:
+			v.MoveTo(p[0], p[1])
+		case 2:
+			v.LineTo(p[0], p[1])
+		case 3:
+			v.QuadTo(p[0], p[1], p[2], p[3])
+		case 4:
+			v.CubeTo(p[0], p[1], p[2], p[3], p[4], p[5])
+		}
+	}
+	v.Draw(dst, clip, image.NewUniform(ink(d.ARGB)), image.Point{})
+	return nil
+}
