@@ -1,0 +1,15 @@
+objects verified 250
+objects verified 500
+objects verified 750
+objects verified 1000
+objects verified 1250
+objects verified 1500
+objects verified 1750
+objects verified 2000
+objects verified 2250
+objects verified 2500
+objects verified 2750
+objects verified 3000
+objects verified 3250
+objects verified 3500
+{"status": "PASS", "schema": "peek.prepared-design/v2", "parserVersion": "peek-fig-review-go-2", "source": {"sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361", "size": 85671218}, "sceneNodes": 1046509, "pages": 121, "assets": 746, "objects": 3697, "storedBytes": 1939352215, "decodedBytes": 11609438573, "diagnostics": {"count": 91}}
