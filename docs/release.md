@@ -25,3 +25,14 @@ binary, repository notices, Go runtime notices and licenses of imported Go
 modules. No test fixtures or font files are included. Verify SHA256SUMS
 before distribution. Cross-build results do not imply platform runtime
 acceptance; record each real-platform smoke separately.
+
+## Maintainer-selected local execution
+
+The maintainer requested MyServer-only validation on 2026-12-14. Do not
+create or run hosted Actions for this release. Run ordinary and native
+suites, fixture verification, race tests, release archive builds and
+consumer checks on the authorized local host. A platform without an
+available local runtime is marked not tested; cross compilation is
+build-only. Official Figma editor evidence cannot be replaced by opening
+a file in GoFig. Local-only execution does not change measured performance
+targets or imply arbitrary feature compatibility.

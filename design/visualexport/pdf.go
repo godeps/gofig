@@ -16,6 +16,7 @@ import (
 
 	"github.com/godeps/gofig/design/scene"
 	"github.com/godeps/gofig/render"
+	"github.com/godeps/gofig/render/textshape"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 )
@@ -231,12 +232,62 @@ func pdfBitmap(ctx context.Context, p *pdfFile, raw []byte, pixels *int64) (pdfI
 	id, err := p.add(stream(dict, rgb.Bytes()))
 	return pdfImage{id: id, w: width, h: height}, err
 }
+
+type pdfDrawTarget struct {
+	content   builder
+	alphaUsed map[uint8]bool
+	imageUsed map[int]bool
+	formUsed  map[int]bool
+}
+
+func newPDFDrawTarget() *pdfDrawTarget {
+	return &pdfDrawTarget{alphaUsed: map[uint8]bool{}, imageUsed: map[int]bool{}, formUsed: map[int]bool{}}
+}
+func (t *pdfDrawTarget) resources(alphas map[uint8]int) string {
+	var resources strings.Builder
+	resources.WriteString("<< /ExtGState <<")
+	var as []int
+	for a := range t.alphaUsed {
+		as = append(as, int(a))
+	}
+	slices.Sort(as)
+	for _, a := range as {
+		fmt.Fprintf(&resources, " /GS%d %d 0 R", a, alphas[uint8(a)])
+	}
+	resources.WriteString(" >> /XObject <<")
+	var images, forms []int
+	for id := range t.imageUsed {
+		images = append(images, id)
+	}
+	for id := range t.formUsed {
+		forms = append(forms, id)
+	}
+	slices.Sort(images)
+	slices.Sort(forms)
+	for _, id := range images {
+		fmt.Fprintf(&resources, " /Im%d %d 0 R", id, id)
+	}
+	for _, id := range forms {
+		fmt.Fprintf(&resources, " /Fm%d %d 0 R", id, id)
+	}
+	resources.WriteString(" >> >>")
+	return resources.String()
+}
+
 func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error {
 	p := &pdfFile{}
 	for range 4 {
 		p.reserve()
 	}
-	var content builder
+	root := newPDFDrawTarget()
+	target := root
+	content := &target.content
+	type groupState struct {
+		parent  *pdfDrawTarget
+		opacity bool
+		alpha   uint8
+	}
+	var stack []groupState
 	width, height := s.Frame.Width, s.Frame.Height
 	content.f("q\n1 0 0 -1 0 %d cm\n", height)
 	alphas := map[uint8]int{}
@@ -253,17 +304,81 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 			}
 			alphas[a] = id
 		}
+		target.alphaUsed[a] = true
 		content.f("/GS%d gs\n%s %s %s rg\n", a, pdfNum(float64(uint8(argb>>16))/255), pdfNum(float64(uint8(argb>>8))/255), pdfNum(float64(uint8(argb))/255))
 		return content.err
 	}
 	if err := setColor(s.Frame.BackgroundARGB); err != nil {
 		return err
 	}
-	pdfRect(&content, geometry{w: float64(width), h: float64(height)})
+	pdfRect(content, geometry{w: float64(width), h: float64(height)})
 	content.add("f\n")
 	for _, op := range s.Frame.Draws {
+		// Count every live isolated form buffer as well as completed
+		// objects, rather than allowing each nesting level its own limit.
+		pending := p.bytes + content.b.Len()
+		seen := map[*pdfDrawTarget]bool{target: true}
+		for _, entry := range stack {
+			if !seen[entry.parent] {
+				pending += entry.parent.content.b.Len()
+				seen[entry.parent] = true
+			}
+		}
+		if pending > maxOutput {
+			return errors.New("PDF output byte budget exceeded")
+		}
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		switch op.Op {
+		case render.BeginOpacityGroup:
+			stack = append(stack, groupState{parent: target, opacity: true, alpha: uint8(op.ARGB >> 24)})
+			target = newPDFDrawTarget()
+			content = &target.content
+			continue
+		case render.BeginClip:
+			g, e := box(op)
+			if e != nil {
+				return e
+			}
+			stack = append(stack, groupState{parent: target})
+			content.add("q\n")
+			pdfRect(content, g)
+			content.add("W n\n")
+			continue
+		case render.EndGroup:
+			if len(stack) == 0 {
+				return ErrUnsupported
+			}
+			entry := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if entry.opacity {
+				if content.err != nil {
+					return content.err
+				}
+				// Form coordinates are page coordinates, transformed by
+				// the parent's existing top-left page matrix. The group
+				// is isolated, so alpha applies after child compositing.
+				dict := fmt.Sprintf("/Type /XObject /Subtype /Form /FormType 1 /BBox [0 0 %d %d] /Group << /S /Transparency /CS /DeviceRGB /I true /K false >> /Resources %s", width, height, target.resources(alphas))
+				id, e := p.add(stream(dict, content.b.Bytes()))
+				if e != nil {
+					return e
+				}
+				target = entry.parent
+				content = &target.content
+				target.formUsed[id] = true
+				content.add("q\n")
+				if e = setColor(uint32(entry.alpha) << 24); e != nil {
+					return e
+				}
+				content.f("/Fm%d Do\nQ\n", id)
+			} else {
+				content.add("Q\n")
+			}
+			if content.err != nil {
+				return content.err
+			}
+			continue
 		}
 		g, err := box(op)
 		if err != nil {
@@ -279,9 +394,9 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 			}
 			if op.Op == render.Rectangle {
 				rx, ry := cornerRadii(g, op)
-				pdfRounded(&content, g, rx, ry)
+				pdfRounded(content, g, rx, ry)
 			} else {
-				pdfEllipse(&content, g)
+				pdfEllipse(content, g)
 			}
 			content.add("f\n")
 		case render.Image:
@@ -311,10 +426,35 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 				x, y, iw, ih = bitmap.x, bitmap.y, bitmap.w, bitmap.h
 			}
 			content.add("q\n")
-			pdfRect(&content, g)
+			pdfRect(content, g)
 			content.add("W n\n")
+			target.imageUsed[im.id] = true
 			content.f("%s 0 0 %s %s %s cm\n/Im%d Do\nQ\n", pdfNum(iw), pdfNum(-ih), pdfNum(x), pdfNum(y+ih), im.id)
 		case render.Text:
+			if o.Shaping != nil {
+				if op.Characters == "" {
+					continue
+				}
+				paragraph, e := shapedText(ctx, op, g, o.Shaping)
+				if e != nil {
+					return e
+				}
+				content.add("q\n")
+				pdfRect(content, g)
+				content.add("W n\n")
+				content.f("1 0 0 1 %s %s cm\n", pdfNum(g.x), pdfNum(g.y))
+				e = paragraph.WalkOutlines(ctx, func(argb uint32, commands []textshape.OutlineCommand) error {
+					if err := setColor(argb); err != nil {
+						return err
+					}
+					return pdfShapedPath(content, commands)
+				})
+				if e != nil {
+					return e
+				}
+				content.add("Q\n")
+				break
+			}
 			fit, err := textFit(op, g, o.Fonts)
 			if err != nil {
 				return err
@@ -326,7 +466,7 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 				return err
 			}
 			content.add("q\n")
-			pdfRect(&content, g)
+			pdfRect(content, g)
 			content.add("W n\n")
 			for row, line := range fit.Lines {
 				if line == "" {
@@ -338,7 +478,7 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 				}
 				dot := fixed.Point26_6{X: fixed.Int26_6(math.Round(g.x * 64)), Y: fixed.Int26_6(math.Round(y * 64))}
 				_, err = o.Fonts.WalkLineOutlines(ctx, line, dot, fit.FontSize, op.FontFamily, func(origin fixed.Point26_6, segments sfnt.Segments) error {
-					return pdfGlyph(&content, origin, segments)
+					return pdfGlyph(content, origin, segments)
 				})
 				if err != nil {
 					return err
@@ -356,31 +496,14 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 	if content.err != nil {
 		return content.err
 	}
-	// Deterministic resource names and ordering.
-	var resources strings.Builder
-	resources.WriteString("<< /ExtGState <<")
-	var as []int
-	for a := range alphas {
-		as = append(as, int(a))
+	if len(stack) != 0 || target != root {
+		return ErrUnsupported
 	}
-	slices.Sort(as)
-	for _, a := range as {
-		fmt.Fprintf(&resources, " /GS%d %d 0 R", a, alphas[uint8(a)])
-	}
-	resources.WriteString(" >> /XObject <<")
-	var ids []int
-	for _, im := range images {
-		ids = append(ids, im.id)
-	}
-	slices.Sort(ids)
-	for _, id := range ids {
-		fmt.Fprintf(&resources, " /Im%d %d 0 R", id, id)
-	}
-	resources.WriteString(" >> >>")
+	resources := root.resources(alphas)
 	for i, b := range [][]byte{
 		[]byte("<< /Type /Catalog /Pages 2 0 R >>"),
 		[]byte("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-		[]byte(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources %s /Contents 4 0 R >>", width, height, resources.String())),
+		[]byte(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources %s /Contents 4 0 R >>", width, height, resources)),
 		stream("", content.b.Bytes()),
 	} {
 		if err := p.set(i+1, b); err != nil {

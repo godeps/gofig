@@ -34,12 +34,25 @@ import against the actual stored geometry.
   for source descendants. Virtual child IDs are deterministically derived
   from instance/source IDs. `NativeView.SourceID` resolves their source.
 
-Use `set-variables`, `set-bindings` and `set-component` for atomic edits.
-These operations replace whole declaration objects. Invalid references or
-cycles, nested definitions/instances, unsupported overrides and excessive
-expansion are rejected. Resolved views are read-only and valid until the
-next serialized edit. Modes, aliases, variants, nested instances and shared
-style libraries are not implemented in this independent resource model.
+Use `set-variables`, `set-variable-modes`, `set-bindings` and
+`set-component` for atomic edits. These operations replace whole declaration
+objects. A variable can be a literal or an alias referencing a page and
+variable name. Aliases resolve transitively across pages, with cycle and
+depth checks. The optional `gofig.variable-modes/v1` declaration maps named
+modes to literal overrides of existing base variables and selects the active
+mode. Each override must match the base literal type. Inactive modes are
+validated too. An empty selection uses the base values.
+
+A component definition can declare named variants referring to other
+definitions. Instances can select a variant; the resolved occurrence
+inherits its source geometry and content. Nested instance references use
+stable occurrence IDs; overrides address source descendants through a
+slash-separated path of source IDs. Outer-instance overrides take precedence
+over inner overrides without editing the definition. Unused overrides,
+cyclic references and excessive expansion are rejected. Resolved views
+remain read-only until the next serialized edit. This does not implement
+arbitrary multi-property variant sets, per-instance variable-mode scopes,
+nested physical component definitions or shared style libraries.
 
 Strict FIG export refuses resource declarations whose editability cannot
 be preserved. An explicit allow-loss export materializes resolved layers
@@ -61,10 +74,13 @@ Direct scenes emit the shared text draw representation. Skia remains
 available; opt into `render/textshape` in Raster using explicit fonts
 (see [Raster](pure-renderer.md)). FIG export authors inline styles with
 UTF-16 offsets. Reopening an authored FIG verifies the style records but
-does not establish official Figma acceptance. Strict independent import of
-unsupported styled FIG remains rejected; use source-preserving mode instead.
-Visual export of advanced typography is explicitly rejected pending
-equivalent SVG/HTML/PDF handling.
+does not establish official Figma acceptance. Strict independent import and re-export support the tested literal rich-text
+subset, including UTF-16 span boundaries, solid span colors, weights,
+explicit pixel metrics, variation axes and supported OpenType switches.
+Unknown features, shared styles, complex paints, links and unsupported
+source paragraph declarations remain rejected; use source-preserving mode
+for those. SVG, HTML and PDF can export positioned glyph outlines using
+an explicit shaping catalog; see [visual export](visual-export.md).
 
 The [node schema](gofig-node.schema.json) defines extension shapes. Graph,
 reference, range and renderer validation also take place in the Go engine.

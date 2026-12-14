@@ -385,7 +385,7 @@ func checkRecord(n Node, hasCompatibility bool) error {
 			return err
 		}
 	}
-	for _, key := range []string{VariablesExtension, BindingsExtension, ComponentExtension, TypographyExtension} {
+	for _, key := range []string{VariablesExtension, VariableModesExtension, BindingsExtension, ComponentExtension, TypographyExtension} {
 		if _, ok := n.Extensions[key]; !ok {
 			continue
 		}
@@ -395,6 +395,10 @@ func checkRecord(n Node, hasCompatibility bool) error {
 		switch key {
 		case VariablesExtension:
 			if _, err := n.Variables(); err != nil {
+				return err
+			}
+		case VariableModesExtension:
+			if _, err := n.VariableModes(); err != nil {
 				return err
 			}
 		case BindingsExtension:

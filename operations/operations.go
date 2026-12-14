@@ -24,7 +24,7 @@ func Schema() []byte { return slices.Clone(schema) }
 
 // Names lists the supported version 1 operations in stable order.
 func Names() []string {
-	return []string{"add", "rename", "set-text", "resize", "set-position", "set-fill", "set-typography", "reparent", "delete", "replace-image", "set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format"}
+	return []string{"add", "rename", "set-text", "resize", "set-position", "set-fill", "set-typography", "reparent", "delete", "replace-image", "set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format", "set-variable-modes"}
 }
 
 const MaxOps = 10000
@@ -196,29 +196,30 @@ func ApplyNative(ctx context.Context, d *design.Document, ops []Operation, opts 
 }
 
 type Operation struct {
-	Op         string               `json:"op"`
-	ID         string               `json:"id,omitempty"`
-	Ref        string               `json:"ref,omitempty"`
-	Parent     string               `json:"parent,omitempty"`
-	Kind       string               `json:"type,omitempty"`
-	Name       *string              `json:"name,omitempty"`
-	Text       *string              `json:"text,omitempty"`
-	X          *float32             `json:"x,omitempty"`
-	Y          *float32             `json:"y,omitempty"`
-	Width      *float32             `json:"width,omitempty"`
-	Height     *float32             `json:"height,omitempty"`
-	Color      *design.Color        `json:"color,omitempty"`
-	Font       string               `json:"font,omitempty"`
-	FontStyle  string               `json:"fontStyle,omitempty"`
-	FontSize   *float32             `json:"fontSize,omitempty"`
-	FontWeight *float32             `json:"fontWeight,omitempty"`
-	Image      string               `json:"image,omitempty"`
-	Appearance *design.Appearance   `json:"appearance,omitempty"`
-	Layout     *design.NativeLayout `json:"layout,omitempty"`
-	Variables  *design.Variables    `json:"variables,omitempty"`
-	Bindings   *design.Bindings     `json:"bindings,omitempty"`
-	Component  *design.Component    `json:"component,omitempty"`
-	Typography *design.Typography   `json:"typography,omitempty"`
+	Op            string                `json:"op"`
+	ID            string                `json:"id,omitempty"`
+	Ref           string                `json:"ref,omitempty"`
+	Parent        string                `json:"parent,omitempty"`
+	Kind          string                `json:"type,omitempty"`
+	Name          *string               `json:"name,omitempty"`
+	Text          *string               `json:"text,omitempty"`
+	X             *float32              `json:"x,omitempty"`
+	Y             *float32              `json:"y,omitempty"`
+	Width         *float32              `json:"width,omitempty"`
+	Height        *float32              `json:"height,omitempty"`
+	Color         *design.Color         `json:"color,omitempty"`
+	Font          string                `json:"font,omitempty"`
+	FontStyle     string                `json:"fontStyle,omitempty"`
+	FontSize      *float32              `json:"fontSize,omitempty"`
+	FontWeight    *float32              `json:"fontWeight,omitempty"`
+	Image         string                `json:"image,omitempty"`
+	Appearance    *design.Appearance    `json:"appearance,omitempty"`
+	Layout        *design.NativeLayout  `json:"layout,omitempty"`
+	Variables     *design.Variables     `json:"variables,omitempty"`
+	VariableModes *design.VariableModes `json:"variableModes,omitempty"`
+	Bindings      *design.Bindings      `json:"bindings,omitempty"`
+	Component     *design.Component     `json:"component,omitempty"`
+	Typography    *design.Typography    `json:"typography,omitempty"`
 }
 type Batch struct {
 	SchemaVersion    int         `json:"schemaVersion"`
@@ -262,7 +263,7 @@ func str(p *string) string {
 	return ""
 }
 func executeOperation(ctx context.Context, d figEditor, o Operation, refs map[string]fig.ID, opts Options) (fig.ID, error) {
-	if o.Appearance != nil || o.Op == "set-appearance" || o.Layout != nil || o.Variables != nil || o.Bindings != nil || o.Component != nil || o.Typography != nil || o.Op == "set-text-format" || o.Op == "set-layout" || o.Op == "set-variables" || o.Op == "set-bindings" || o.Op == "set-component" {
+	if o.Appearance != nil || o.Op == "set-appearance" || o.Layout != nil || o.Variables != nil || o.VariableModes != nil || o.Bindings != nil || o.Component != nil || o.Typography != nil || o.Op == "set-text-format" || o.Op == "set-layout" || o.Op == "set-variables" || o.Op == "set-variable-modes" || o.Op == "set-bindings" || o.Op == "set-component" {
 		return fig.ID{}, fmt.Errorf("%w: native resources require independent native document", ErrUnsupported)
 	}
 	if o.Op == "add" {
@@ -452,7 +453,7 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 				return "", e
 			}
 		}
-		if o.Layout != nil || o.Variables != nil || o.Bindings != nil || o.Component != nil || o.Typography != nil {
+		if o.Layout != nil || o.Variables != nil || o.VariableModes != nil || o.Bindings != nil || o.Component != nil || o.Typography != nil {
 			if d.HasCompatibility() {
 				return "", fmt.Errorf("%w: native resources require independent document", ErrUnsupported)
 			}
@@ -466,6 +467,12 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 					return "", e
 				}
 			}
+			if o.VariableModes != nil {
+				if e := n.SetVariableModes(*o.VariableModes); e != nil {
+					return "", e
+				}
+			}
+
 			if o.Bindings != nil {
 				if e := n.SetBindings(*o.Bindings); e != nil {
 					return "", e
@@ -530,7 +537,7 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 		if e := n.SetAppearance(appearance); e != nil {
 			return id, e
 		}
-	case "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format":
+	case "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format", "set-variable-modes":
 		if d.HasCompatibility() {
 			return id, fmt.Errorf("%w: native resource edit requires independent document", ErrUnsupported)
 		}
@@ -545,6 +552,12 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 				return id, errors.New("variables required")
 			}
 			e = n.SetVariables(*o.Variables)
+		case "set-variable-modes":
+			if o.VariableModes == nil {
+				return id, errors.New("variableModes required")
+			}
+			e = n.SetVariableModes(*o.VariableModes)
+
 		case "set-bindings":
 			if o.Bindings == nil {
 				return id, errors.New("bindings required")
@@ -606,18 +619,18 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 }
 func Validate(o Operation) error {
 	allowed := map[string][]string{
-		"add":    {"ref", "parent", "type", "name", "text", "x", "y", "width", "height", "color", "font", "fontStyle", "fontSize", "image", "appearance", "layout", "variables", "bindings", "component", "typography"},
+		"add":    {"ref", "parent", "type", "name", "text", "x", "y", "width", "height", "color", "font", "fontStyle", "fontSize", "image", "appearance", "layout", "variables", "variableModes", "bindings", "component", "typography"},
 		"rename": {"id", "name"}, "set-text": {"id", "text"}, "resize": {"id", "width", "height"},
 		"set-position": {"id", "x", "y"}, "set-fill": {"id", "color"}, "replace-image": {"id", "image"},
 		"set-typography": {"id", "fontSize", "fontWeight"}, "reparent": {"id", "parent"}, "delete": {"id"},
 		"set-appearance": {"id", "appearance"},
-		"set-layout":     {"id", "layout"}, "set-variables": {"id", "variables"}, "set-bindings": {"id", "bindings"}, "set-component": {"id", "component"}, "set-text-format": {"id", "typography"},
+		"set-layout":     {"id", "layout"}, "set-variables": {"id", "variables"}, "set-variable-modes": {"id", "variableModes"}, "set-bindings": {"id", "bindings"}, "set-component": {"id", "component"}, "set-text-format": {"id", "typography"},
 	}
 	fields, ok := allowed[o.Op]
 	if !ok {
 		return fmt.Errorf("unknown operation %q", o.Op)
 	}
-	present := map[string]bool{"id": o.ID != "", "ref": o.Ref != "", "parent": o.Parent != "", "type": o.Kind != "", "name": o.Name != nil, "text": o.Text != nil, "x": o.X != nil, "y": o.Y != nil, "width": o.Width != nil, "height": o.Height != nil, "color": o.Color != nil, "font": o.Font != "", "fontStyle": o.FontStyle != "", "fontSize": o.FontSize != nil, "fontWeight": o.FontWeight != nil, "image": o.Image != "", "appearance": o.Appearance != nil, "layout": o.Layout != nil, "variables": o.Variables != nil, "bindings": o.Bindings != nil, "component": o.Component != nil, "typography": o.Typography != nil}
+	present := map[string]bool{"id": o.ID != "", "ref": o.Ref != "", "parent": o.Parent != "", "type": o.Kind != "", "name": o.Name != nil, "text": o.Text != nil, "x": o.X != nil, "y": o.Y != nil, "width": o.Width != nil, "height": o.Height != nil, "color": o.Color != nil, "font": o.Font != "", "fontStyle": o.FontStyle != "", "fontSize": o.FontSize != nil, "fontWeight": o.FontWeight != nil, "image": o.Image != "", "appearance": o.Appearance != nil, "layout": o.Layout != nil, "variables": o.Variables != nil, "variableModes": o.VariableModes != nil, "bindings": o.Bindings != nil, "component": o.Component != nil, "typography": o.Typography != nil}
 	for name, yes := range present {
 		if yes && !slices.Contains(fields, name) {
 			return fmt.Errorf("field %s is not allowed for %s", name, o.Op)
@@ -638,7 +651,7 @@ func Validate(o Operation) error {
 	if o.ID == "" {
 		return errors.New("operation requires id")
 	}
-	for op, field := range map[string]string{"set-appearance": "appearance", "set-layout": "layout", "set-variables": "variables", "set-bindings": "bindings", "set-component": "component", "set-text-format": "typography"} {
+	for op, field := range map[string]string{"set-appearance": "appearance", "set-layout": "layout", "set-variables": "variables", "set-variable-modes": "variableModes", "set-bindings": "bindings", "set-component": "component", "set-text-format": "typography"} {
 		if o.Op == op && !present[field] {
 			return fmt.Errorf("%s required", field)
 		}

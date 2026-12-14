@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -33,7 +34,7 @@ func (p Paragraph) Paint(ctx context.Context, dst *image.RGBA, origin image.Poin
 			for _, g := range glyphs {
 				for _, seg := range g.outline {
 					for _, pt := range seg.ArgsSlice() {
-						x, y := float64(origin.X)+float64(g.X+pt.X*g.scale), float64(origin.Y)+float64(g.Y-pt.Y*g.scale)
+						x, y := float64(g.X+pt.X*g.scale), float64(g.Y-pt.Y*g.scale)
 						if math.IsNaN(x) || math.IsNaN(y) || math.Abs(x) > 1<<24 || math.Abs(y) > 1<<24 {
 							return ErrUnsupported
 						}
@@ -46,8 +47,9 @@ func (p Paragraph) Paint(ctx context.Context, dst *image.RGBA, origin image.Poin
 				start = end
 				continue
 			}
-			region := image.Rect(int(math.Floor(minX)), int(math.Floor(minY)), int(math.Ceil(maxX)), int(math.Ceil(maxY))).Intersect(dst.Bounds())
-			if !region.Empty() {
+			region := image.Rect(int(math.Floor(minX)), int(math.Floor(minY)), int(math.Ceil(maxX)), int(math.Ceil(maxY)))
+			visible := region.Add(origin).Intersect(dst.Bounds())
+			if !visible.Empty() {
 				work += int64(region.Dx()) * int64(region.Dy())
 				if work > 64<<20 {
 					return errors.New("text outline raster budget exceeded")
@@ -58,7 +60,7 @@ func (p Paragraph) Paint(ctx context.Context, dst *image.RGBA, origin image.Poin
 						return err
 					}
 					point := func(pt ot.SegmentPoint) (float32, float32) {
-						return float32(origin.X-region.Min.X) + g.X + pt.X*g.scale, float32(origin.Y-region.Min.Y) + g.Y - pt.Y*g.scale
+						return float32(-region.Min.X) + g.X + pt.X*g.scale, float32(-region.Min.Y) + g.Y - pt.Y*g.scale
 					}
 					open := false
 					for _, seg := range g.outline {
@@ -88,7 +90,13 @@ func (p Paragraph) Paint(ctx context.Context, dst *image.RGBA, origin image.Poin
 					}
 				}
 				argb := glyphs[0].ARGB
-				r.Draw(dst, region, image.NewUniform(color.NRGBA{R: uint8(argb >> 16), G: uint8(argb >> 8), B: uint8(argb), A: uint8(argb >> 24)}), image.Point{})
+				// Compute coverage in stable glyph-local coordinates,
+				// independently of the caller's clip or tile origin.
+				// Only the resulting mask is clipped for composition.
+				mask := image.NewAlpha(image.Rect(0, 0, region.Dx(), region.Dy()))
+				r.Draw(mask, mask.Bounds(), image.Opaque, image.Point{})
+				ink := image.NewUniform(color.NRGBA{R: uint8(argb >> 16), G: uint8(argb >> 8), B: uint8(argb), A: uint8(argb >> 24)})
+				draw.DrawMask(dst, visible, ink, image.Point{}, mask, visible.Min.Sub(region.Min.Add(origin)), draw.Over)
 			}
 			start = end
 		}

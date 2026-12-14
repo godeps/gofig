@@ -20,6 +20,7 @@ import (
 	"github.com/godeps/gofig/preview"
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
+	"github.com/godeps/gofig/render/textshape"
 )
 
 func nativePath(path string) bool {
@@ -212,6 +213,7 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 	vh := f.Float64("height", 0, "visual export viewport height")
 	pw := f.Int("pixels-width", 512, "visual export output width")
 	ph := f.Int("pixels-height", 512, "visual export output height")
+	shapeText := f.Bool("shape-text", false, "export OpenType shaped text as vector outlines")
 	var fonts fontList
 	f.Var(&fonts, "font", "visual export font file; repeat")
 	if e := parseFlags(f, args); e != nil {
@@ -220,7 +222,7 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 	var visualFlags bool
 	f.Visit(func(p *flag.Flag) {
 		switch p.Name {
-		case "format", "id", "x", "y", "width", "height", "pixels-width", "pixels-height", "font":
+		case "format", "id", "x", "y", "width", "height", "pixels-width", "pixels-height", "font", "shape-text":
 			visualFlags = true
 		}
 	})
@@ -234,7 +236,7 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 		var nonFormat bool
 		f.Visit(func(p *flag.Flag) {
 			switch p.Name {
-			case "id", "x", "y", "width", "height", "pixels-width", "pixels-height", "font":
+			case "id", "x", "y", "width", "height", "pixels-width", "pixels-height", "font", "shape-text":
 				nonFormat = true
 			}
 		})
@@ -326,13 +328,22 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 				return agentErr("invalid_arguments", errors.New("visual export extension must match format"))
 			}
 			var catalog *fontfallback.Catalog
-			if len(fonts) > 0 {
+			var shaping *textshape.Catalog
+			if *shapeText {
+				if len(fonts) == 0 {
+					return agentErr("invalid_arguments", errors.New("shape-text requires explicit --font"))
+				}
+				shaping, e = textshape.Open(fonts...)
+				if e != nil {
+					return e
+				}
+			} else if len(fonts) > 0 {
 				catalog, e = fontfallback.Open(fonts...)
 				if e != nil {
 					return e
 				}
 			}
-			options := visualexport.Options{Selection: *selection, Viewport: preview.Viewport{Bounds: codec.Bounds{X: float32(*vx), Y: float32(*vy), Width: float32(*vw), Height: float32(*vh)}, Width: *pw, Height: *ph}, Fonts: catalog}
+			options := visualexport.Options{Selection: *selection, Viewport: preview.Viewport{Bounds: codec.Bounds{X: float32(*vx), Y: float32(*vy), Width: float32(*vw), Height: float32(*vh)}, Width: *pw, Height: *ph}, Fonts: catalog, Shaping: shaping}
 			if e = publishFile(*dest, func(w io.Writer) error { return visualexport.Write(ctx, w, d, visualexport.Format(*format), options) }); e != nil {
 				return e
 			}

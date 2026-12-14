@@ -11,6 +11,7 @@ import (
 
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
+	"github.com/godeps/gofig/render/textshape"
 )
 
 func tileBitmap(t testing.TB, flip bool) []byte {
@@ -225,5 +226,77 @@ func TestTileNestedGroupsParity(t *testing.T) {
 	f.Draws[6].Transform[2] += 23
 	check(false)
 	f.Draws[3].Radius = 5
+	check(true)
+}
+
+func TestShapedTileParity(t *testing.T) {
+	a, _ := filepath.Abs("../../testdata/fonts/InterVariable.ttf")
+	b, _ := filepath.Abs("../../testdata/fonts/NotoNaskhArabic-Regular.ttf")
+	catalog, err := textshape.Open(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Renderer{Shaping: catalog}
+	s, err := NewTileSession(r, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := render.Frame{Width: 512, Height: 512, BackgroundARGB: 0xffeeeeee}
+	text := "Hello العربية"
+	op := shape(render.Text, 82, 108, 280, 70, 0xff000000)
+	op.Characters = text
+	op.FontFamily = "Inter"
+	op.FontSize = 24
+	op.FontWeight = 400
+	op.TextRuns = []render.TextRun{{End: len("Hello "), FontFamily: "Inter", FontSize: 24, FontWeight: 400, ARGB: 0xccff0000}, {End: len(text), FontFamily: "Noto Naskh Arabic", FontSize: 30, FontWeight: 400, ARGB: 0xaa0000ff}}
+	f.Draws = []render.Draw{
+		shape(render.Rectangle, 0, 0, 512, 512, 0xffdddddd),
+		shape(render.BeginClip, 64, 96, 256, 110, 0),
+		{Op: render.BeginOpacityGroup, ARGB: 0xaa000000},
+		op, {Op: render.EndGroup}, {Op: render.EndGroup},
+	}
+	canvas := image.NewRGBA(image.Rect(0, 0, 512, 512))
+	check := func(full bool) {
+		t.Helper()
+		u, e := s.Render(t.Context(), f)
+		if e != nil || u.Full != full {
+			t.Fatalf("full=%v want %v: %v", u.Full, full, e)
+		}
+		if !full && len(u.Tiles) == 0 {
+			t.Fatal("missing shaped patch")
+		}
+		applyTiles(t, canvas, u)
+		raw, e := r.PNG(t.Context(), f)
+		if e != nil {
+			t.Fatal(e)
+		}
+		im, e := png.Decode(bytes.NewReader(raw))
+		if e != nil {
+			t.Fatal(e)
+		}
+		expected := image.NewRGBA(im.Bounds())
+		draw.Draw(expected, expected.Bounds(), im, im.Bounds().Min, draw.Src)
+		equalPixels(t, canvas, expected)
+	}
+	check(true)
+	f.Draws[3].TextRuns[1].ARGB = 0x9900cc44
+	check(false)
+	f.Draws[3].TextRuns[0].FontAxes = []render.FontAxis{{Tag: 0x77676874, Value: 800}}
+	check(false)
+	f.Draws[3].Transform[2] += 18
+	check(false)
+	f.Draws[1].Transform[2] += 16
+	check(false)
+	f.Draws[2].ARGB = 0x77000000
+	check(false)
+	if u, e := s.Render(t.Context(), f); e != nil || u.Full || len(u.Tiles) != 0 {
+		t.Fatal("unchanged shape", e)
+	}
+	// A different font catalog identity must invalidate old glyphs.
+	c, err := textshape.Open(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Shaping = c
 	check(true)
 }

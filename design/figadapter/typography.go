@@ -5,11 +5,45 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/design"
 )
 
+// The FIG authoring API has a finite set of explicit feature switches.
+// Reject unrepresentable switches rather than letting inline authoring
+// silently drop an unknown OpenType enum.
+func strictFIGTypography(t design.Typography) error {
+	validate := func(features map[string]bool) error {
+		seen := map[string]bool{}
+		for tag := range features {
+			canonical := strings.ToLower(tag)
+			switch canonical {
+			case "liga", "calt", "dlig", "hlig", "ordn", "zero":
+			default:
+				return fmt.Errorf("unsupported independent FIG feature %q", tag)
+			}
+			if seen[canonical] {
+				return errors.New("duplicate OpenType feature tag")
+			}
+			seen[canonical] = true
+		}
+		return nil
+	}
+	if err := validate(t.Features); err != nil {
+		return err
+	}
+	for _, r := range t.Runs {
+		if err := validate(r.Features); err != nil {
+			return err
+		}
+	}
+	if len(t.Runs) > 0 && (t.LineHeight != 0 || t.LetterSpacing != 0 || t.ParagraphSpacing != 0 || len(t.Features) != 0 || len(t.Axes) != 0) {
+		return errors.New("rich text with base advanced overrides is not mapped losslessly")
+	}
+	return nil
+}
 func orderedFeatures(values map[string]bool) []codec.FontFeature {
 	names := make([]string, 0, len(values))
 	for k := range values {
@@ -18,7 +52,7 @@ func orderedFeatures(values map[string]bool) []codec.FontFeature {
 	slices.Sort(names)
 	out := make([]codec.FontFeature, 0, len(names))
 	for _, name := range names {
-		out = append(out, codec.FontFeature{Tag: name, Enabled: values[name]})
+		out = append(out, codec.FontFeature{Tag: strings.ToUpper(name), Enabled: values[name]})
 	}
 	return out
 }
@@ -36,6 +70,9 @@ func codecTypography(t design.Typography) codec.LayerTypography {
 	return out
 }
 func exportTextRuns(ctx context.Context, d *codec.Document, id codec.ID, text string, t design.Typography) error {
+	if t.LineHeight != 0 || t.LetterSpacing != 0 || t.ParagraphSpacing != 0 || len(t.Features) != 0 || len(t.Axes) != 0 {
+		return errors.New("rich text with base advanced overrides is not mapped losslessly")
+	}
 	var runs []codec.InlineTextRun
 	lastByte, lastUTF16 := 0, 0
 	for _, r := range t.Runs {

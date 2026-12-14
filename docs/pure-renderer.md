@@ -41,8 +41,9 @@ The first update contains a complete PNG; later updates contain replacement
 tile rectangles, or a full fallback when the draw set is unsupported.
 Apply all returned patches with source replacement, not source-over.
 Call Reset after a lost patch. The fast path admits flat integer rectangles,
-axis-aligned bitmaps, static-face text, rectangular clips and isolated normal
-opacity groups. Other drawing (including shaped text) falls back to full rendering. See the
+axis-aligned bitmaps, static-face and supported shaped text, rectangular
+clips and isolated normal-opacity groups. Unsupported drawing falls back
+to full rendering. See the
 [benchmark and pixel verification](performance/direct-projection-and-tiles.md).
 
 
@@ -84,5 +85,8 @@ png, err := backend.PNG(ctx, frame)
 CLI: add `--shape-text --font /absolute/path/font.ttf` to
 `gofig render --backend raster`. No default font installation or backend
 switch occurs. Raster's existing default text path is unchanged. Shaped
-text currently uses full-frame updates rather than tile reuse. This subset
-has not established pixel parity with Skia's complex typography.
+text can use the admitted tile path: coverage is computed in stable glyph-local
+coordinates, then clipped to the tile. The cache accounts for rich spans,
+font features/axes and shaping catalog identity. Tests compare reconstructed
+pixels with full rendering after text, clip, opacity and font changes.
+This subset has not established pixel parity with Skia's complex typography.

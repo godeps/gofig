@@ -130,9 +130,9 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeModelTypes"] = []string{"PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT"}
 		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "compatibility-backed native rendering uses derived FIG model; independent native rendering defaults to direct scene projection", "native font weight editing not yet supported"}
 		result["operations"] = names
-		result["nativeOnlyOperations"] = []string{"set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format"}
+		result["nativeOnlyOperations"] = []string{"set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format", "set-variable-modes"}
 		result["nativeAppearanceExtension"] = "gofig.appearance/v1"
-		result["nativeResourceExtensions"] = []string{"gofig.layout/v1", "gofig.variables/v1", "gofig.bindings/v1", "gofig.component/v1", "gofig.typography/v1"}
+		result["nativeResourceExtensions"] = []string{"gofig.layout/v1", "gofig.variables/v1", "gofig.bindings/v1", "gofig.component/v1", "gofig.typography/v1", "gofig.variable-modes/v1"}
 		result["nativeRenderer"] = nativeBuild
 		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true // default backend, retained for older clients

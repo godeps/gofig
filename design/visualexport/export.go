@@ -27,6 +27,7 @@ import (
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
 	"github.com/godeps/gofig/render/textlayout"
+	"github.com/godeps/gofig/render/textshape"
 	_ "golang.org/x/image/webp"
 )
 
@@ -48,6 +49,8 @@ type Options struct {
 	Selection string
 	Viewport  preview.Viewport
 	Fonts     *fontfallback.Catalog
+	// Shaping emits positioned vector glyph outlines, with accessible source text in SVG/HTML.
+	Shaping *textshape.Catalog
 }
 
 type builder struct {
@@ -195,13 +198,13 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 		return err
 	}
 	for _, draw := range s.Frame.Draws {
-		if draw.Op == render.Text && (len(draw.TextRuns) != 0 || len(draw.FontAxes) != 0 || len(draw.FontFeatures) != 0 || draw.LineHeight != 0 || draw.LetterSpacing != 0 || draw.ParagraphSpacing != 0 || draw.TextAlign != "" && draw.TextAlign != "LEFT" || draw.TextValign != "" && draw.TextValign != "TOP") {
+		if o.Shaping == nil && draw.Op == render.Text && (len(draw.TextRuns) != 0 || len(draw.FontAxes) != 0 || len(draw.FontFeatures) != 0 || draw.LineHeight != 0 || draw.LetterSpacing != 0 || draw.ParagraphSpacing != 0 || draw.TextAlign != "" && draw.TextAlign != "LEFT" || draw.TextValign != "" && draw.TextValign != "TOP") {
 			return fmt.Errorf("%w: advanced typography requires shaped PNG or editable FIG export", ErrUnsupported)
 		}
 		switch draw.Op {
-		case render.Rectangle, render.Ellipse, render.Image, render.Text:
+		case render.Rectangle, render.Ellipse, render.Image, render.Text, render.BeginOpacityGroup, render.BeginClip, render.EndGroup:
 		default:
-			return fmt.Errorf("%w: grouped appearance export", ErrUnsupported)
+			return fmt.Errorf("%w: unsupported drawing operation", ErrUnsupported)
 		}
 		if draw.Op != render.Rectangle && draw.Radius != 0 || draw.ImageFit == render.ImageTile {
 			return fmt.Errorf("%w: unsupported appearance export", ErrUnsupported)
@@ -223,11 +226,44 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		layer := s.Layers[i]
+		if !validXML(layer.Name) {
+			return errors.New("layer name contains non-XML characters")
+		}
+		groupAttrs := fmt.Sprintf("data-node-id=\"%s\" data-name=\"%s\"", escape(layer.ID), escape(layer.Name))
+		switch op.Op {
+		case render.BeginOpacityGroup:
+			if f == SVG {
+				b.f("<g %s opacity=\"%s\">\n", groupAttrs, alpha(op.ARGB))
+			} else {
+				b.f("<div %s style=\"position:absolute;inset:0;isolation:isolate;opacity:%s;\">\n", groupAttrs, alpha(op.ARGB))
+			}
+			continue
+		case render.BeginClip:
+			g, e := box(op)
+			if e != nil {
+				return e
+			}
+			if f == SVG {
+				b.f("<clipPath id=\"group-clip-%d\" clipPathUnits=\"userSpaceOnUse\"><rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\"/></clipPath>\n<g %s clip-path=\"url(#group-clip-%d)\">\n", i, number(g.x), number(g.y), number(g.w), number(g.h), groupAttrs, i)
+			} else {
+				x0, y0 := max(0.0, min(float64(width), g.x)), max(0.0, min(float64(height), g.y))
+				x1, y1 := max(x0, min(float64(width), g.x+g.w)), max(y0, min(float64(height), g.y+g.h))
+				b.f("<div %s style=\"position:absolute;inset:0;clip-path:inset(%spx %spx %spx %spx);\">\n", groupAttrs, number(y0), number(float64(width)-x1), number(float64(height)-y1), number(x0))
+			}
+			continue
+		case render.EndGroup:
+			if f == SVG {
+				b.add("</g>\n")
+			} else {
+				b.add("</div>\n")
+			}
+			continue
+		}
 		g, err := box(op)
 		if err != nil {
 			return err
 		}
-		layer := s.Layers[i]
 		if !validXML(layer.Name) {
 			return errors.New("layer name contains non-XML characters")
 		}
@@ -286,6 +322,29 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 				b.f("<img %s alt=\"%s\" style=\"%s\" src=\"%s\">\n", tag, name, escape(positioned(g)+"object-fit:"+fit+";object-position:center;"), url)
 			}
 		case render.Text:
+			if o.Shaping != nil {
+				if op.Characters == "" {
+					break
+				}
+				paragraph, e := shapedText(ctx, op, g, o.Shaping)
+				if e != nil {
+					return fmt.Errorf("text node %s: %w", layer.ID, e)
+				}
+				if f == SVG {
+					b.f("<clipPath id=\"text-clip-%d\"><rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\"/></clipPath><g aria-label=\"%s\" clip-path=\"url(#text-clip-%d)\"><g transform=\"translate(%s %s)\">\n", i, number(g.x), number(g.y), number(g.w), number(g.h), escape(op.Characters), i, number(g.x), number(g.y))
+				} else {
+					b.f("<svg %s xmlns=\"http://www.w3.org/2000/svg\" role=\"img\" aria-label=\"%s\" viewBox=\"0 0 %s %s\" style=\"%s\">\n", tag, escape(op.Characters), number(g.w), number(g.h), escape(positioned(g)+"overflow:hidden;"))
+				}
+				if e = svgShapedText(ctx, &b, paragraph); e != nil {
+					return e
+				}
+				if f == SVG {
+					b.add("</g></g>\n")
+				} else {
+					b.add("</svg>\n")
+				}
+				break
+			}
 			fit, err := textFit(op, g, o.Fonts)
 			if err != nil {
 				return fmt.Errorf("text node %s: %w", layer.ID, err)

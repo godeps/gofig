@@ -17,17 +17,19 @@ import (
 )
 
 const (
-	VariablesExtension = "gofig.variables/v1"
-	BindingsExtension  = "gofig.bindings/v1"
-	ComponentExtension = "gofig.component/v1"
+	VariablesExtension     = "gofig.variables/v1"
+	VariableModesExtension = "gofig.variable-modes/v1"
+	BindingsExtension      = "gofig.bindings/v1"
+	ComponentExtension     = "gofig.component/v1"
 )
 
 // VariableValue is a typed design token. Exactly one value is required.
 // A zero number, empty string, and transparent color are all valid values.
 type VariableValue struct {
-	Number *float32 `json:"number,omitempty"`
-	Color  *Color   `json:"color,omitempty"`
-	Text   *string  `json:"text,omitempty"`
+	Number *float32     `json:"number,omitempty"`
+	Color  *Color       `json:"color,omitempty"`
+	Text   *string      `json:"text,omitempty"`
+	Alias  *VariableRef `json:"alias,omitempty"`
 }
 
 // Variables defines page-owned, explicitly addressed tokens. A token can
@@ -49,6 +51,8 @@ type Bindings map[string]VariableRef
 type Component struct {
 	Definition bool                         `json:"definition,omitempty"`
 	Source     string                       `json:"source,omitempty"`
+	Variant    string                       `json:"variant,omitempty"`
+	Variants   map[string]string            `json:"variants,omitempty"`
 	Overrides  map[string]ComponentOverride `json:"overrides,omitempty"`
 }
 
@@ -95,6 +99,13 @@ func (v VariableValue) kind() string {
 		count++
 		kind = "text"
 		if !goodText(*v.Text) {
+			return ""
+		}
+	}
+	if v.Alias != nil {
+		count++
+		kind = "alias"
+		if !validID(v.Alias.Page) || !tokenName(v.Alias.Name) {
 			return ""
 		}
 	}
@@ -154,17 +165,41 @@ func validateBindings(n Node, b Bindings) error {
 	}
 	return nil
 }
+func emptyComponent(c Component) bool {
+	return !c.Definition && c.Source == "" && c.Variant == "" && len(c.Variants) == 0 && len(c.Overrides) == 0
+}
+func validOverridePath(path string) bool {
+	if len(path) > 32*32+31 {
+		return false
+	}
+	parts := strings.Split(path, "/")
+	for _, part := range parts {
+		if !validID(part) {
+			return false
+		}
+	}
+	return true
+}
 func validateComponent(n Node, c Component) error {
-	if !c.Definition && c.Source == "" && len(c.Overrides) == 0 {
+	if emptyComponent(c) {
 		return nil
 	}
-	if n.Type != "FRAME" || c.Definition == (c.Source != "") || len(c.Overrides) > 4096 {
+	if n.Type != "FRAME" || c.Definition == (c.Source != "") || len(c.Overrides) > 4096 || len(c.Variants) > 256 {
 		return errors.New("component requires FRAME and exactly one definition/source")
 	}
-	if c.Definition && len(c.Overrides) != 0 {
-		return errors.New("definition cannot contain instance overrides")
-	}
-	if c.Source != "" {
+	if c.Definition {
+		if len(c.Overrides) != 0 || c.Variant != "" {
+			return errors.New("definition cannot contain instance overrides or selection")
+		}
+		for name, id := range c.Variants {
+			if !tokenName(name) || !validID(id) {
+				return errors.New("invalid component variant")
+			}
+		}
+	} else {
+		if len(c.Variants) != 0 || c.Variant != "" && !tokenName(c.Variant) {
+			return errors.New("invalid instance variant selection")
+		}
 		if !validID(c.Source) || n.Fill != nil || n.Image != "" || n.Width != 0 || n.Height != 0 || len(n.Extensions[BindingsExtension]) != 0 || len(n.Extensions[AppearanceExtension]) != 0 {
 			return errors.New("instance frame must inherit source dimensions and appearance")
 		}
@@ -177,7 +212,7 @@ func validateComponent(n Node, c Component) error {
 		}
 	}
 	for id, o := range c.Overrides {
-		if !validID(id) || o == (ComponentOverride{}) || o.Text != nil && !goodText(*o.Text) || o.Fill != nil && !goodColor(o.Fill) {
+		if !validOverridePath(id) || o == (ComponentOverride{}) || o.Text != nil && !goodText(*o.Text) || o.Fill != nil && !goodColor(o.Fill) {
 			return errors.New("invalid component override")
 		}
 	}
@@ -268,7 +303,7 @@ func (n *Node) SetComponent(v Component) error {
 	if e := validateComponent(*n, v); e != nil {
 		return e
 	}
-	return setResource(n, ComponentExtension, v, !v.Definition && v.Source == "" && len(v.Overrides) == 0, 4<<20)
+	return setResource(n, ComponentExtension, v, emptyComponent(v), 4<<20)
 }
 
 // SetVariables, SetBindings and SetComponent validate the resulting whole
@@ -392,7 +427,7 @@ func (d *Document) resolveNative(ctx context.Context) (*NativeView, error) {
 	v := &NativeView{doc: d}
 	hasResources := false
 	for _, n := range d.nodes {
-		if n.Extensions[VariablesExtension] != nil || n.Extensions[BindingsExtension] != nil || n.Extensions[ComponentExtension] != nil {
+		if n.Extensions[VariablesExtension] != nil || n.Extensions[VariableModesExtension] != nil || n.Extensions[BindingsExtension] != nil || n.Extensions[ComponentExtension] != nil {
 			hasResources = true
 			break
 		}
@@ -432,7 +467,7 @@ func (d *Document) resolveResources(ctx context.Context) (*Document, map[string]
 			return fail(err)
 		}
 		n := d.nodes[id]
-		for _, key := range []string{VariablesExtension, BindingsExtension, ComponentExtension} {
+		for _, key := range []string{VariablesExtension, VariableModesExtension, BindingsExtension, ComponentExtension} {
 			if n.Extensions[key] != nil {
 				losses = append(losses, ResourceLoss{id, key})
 			}
@@ -454,6 +489,11 @@ func (d *Document) resolveResources(ctx context.Context) (*Document, map[string]
 			}
 		}
 	}
+	resolvedTokens, err := resolveVariableValues(ctx, d.nodes, tokens)
+	if err != nil {
+		return fail(err)
+	}
+	tokens = resolvedTokens
 	for _, id := range keys(d.nodes) {
 		if err := ctx.Err(); err != nil {
 			return fail(err)
@@ -478,11 +518,12 @@ func (d *Document) resolveResources(ctx context.Context) (*Document, map[string]
 				}
 			}
 		}
-		if changed || n.Extensions[VariablesExtension] != nil || n.Extensions[ComponentExtension] != nil {
+		if changed || n.Extensions[VariablesExtension] != nil || n.Extensions[VariableModesExtension] != nil || n.Extensions[ComponentExtension] != nil {
 			if !changed {
 				n = cloneNode(n)
 			}
 			delete(n.Extensions, VariablesExtension)
+			delete(n.Extensions, VariableModesExtension)
 			delete(n.Extensions, BindingsExtension)
 			delete(n.Extensions, ComponentExtension)
 			if err := checkRecord(n, false); err != nil {
@@ -492,143 +533,12 @@ func (d *Document) resolveResources(ctx context.Context) (*Document, map[string]
 		}
 	}
 	index := d.ChildIndex()
-	// Scope: definitions contain ordinary layers only, no nested definition
-	// or instance. This makes expansion bounded and avoids ambiguous override
-	// paths. Reject any such structure even if there are no instances yet.
-	for _, id := range keys(components) {
-		c := components[id]
-		if !c.Definition {
-			continue
-		}
-		var walk func(string) error
-		walk = func(parent string) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			for _, child := range index[parent] {
-				if _, ok := components[child.ID]; ok {
-					return errors.New("nested component definitions/instances are not supported")
-				}
-				if err := walk(child.ID); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-		if err := walk(id); err != nil {
-			return fail(err)
-		}
-	}
-	for _, id := range keys(components) {
-		if err := ctx.Err(); err != nil {
-			return fail(err)
-		}
-		c := components[id]
-		if c.Source == "" {
-			continue
-		}
-		source, ok := components[c.Source]
-		if !ok || !source.Definition || len(index[id]) != 0 {
-			return fail(fmt.Errorf("instance %s requires an existing definition and no authored children", id))
-		}
-		instance := next.nodes[id]
-		master := cloneNode(next.nodes[c.Source])
-		// Preserve definition's stack, but its placement within the parent
-		// belongs to the instance. Component source is never copied into
-		// the persistent document.
-		placement, err := instance.NativeLayout()
-		if err != nil {
-			return fail(err)
-		}
-		layout, err := master.NativeLayout()
-		if err != nil {
-			return fail(err)
-		}
-		placement.Stack = layout.Stack
-		master.ID, master.Parent, master.Order, master.Name, master.X, master.Y = id, instance.Parent, instance.Order, instance.Name, instance.X, instance.Y
-		if err := master.SetNativeLayout(placement); err != nil {
-			return fail(err)
-		}
-		next.nodes[id] = master
-		origins[id] = c.Source
-		used := map[string]bool{}
-		applyOverride := func(n *Node, sourceID string) error {
-			o, ok := c.Overrides[sourceID]
-			if !ok {
-				return nil
-			}
-			used[sourceID] = true
-			if o.Text != nil {
-				if n.Type != "TEXT" {
-					return errors.New("text override requires text layer")
-				}
-				n.Text = *o.Text
-			}
-			if o.Fill != nil {
-				if bindingKind(*n, "fill") != "color" {
-					return errors.New("fill override requires solid layer")
-				}
-				v := *o.Fill
-				n.Fill = &v
-			}
-			if o.Hidden != nil {
-				a, err := n.Appearance()
-				if err != nil {
-					return err
-				}
-				a.Hidden = *o.Hidden
-				if err := n.SetAppearance(a); err != nil {
-					return err
-				}
-			}
-			return checkRecord(*n, false)
-		}
-		master = next.nodes[id]
-		if err := applyOverride(&master, c.Source); err != nil {
-			return fail(err)
-		}
-		next.nodes[id] = master
-		var expand func(string, string, int) error
-		expand = func(parent, occurrenceParent string, depth int) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if depth > MaxDepth {
-				return errors.New("component occurrence depth exceeded")
-			}
-			for _, child := range index[parent] {
-				if len(next.nodes) >= MaxNodes {
-					return errors.New("component occurrence budget exceeded")
-				}
-				n := cloneNode(next.nodes[child.ID])
-				n.ID, n.Parent = occurrenceID(id, child.ID), occurrenceParent
-				if _, exists := next.nodes[n.ID]; exists {
-					return errors.New("component occurrence ID collision")
-				}
-				if err := applyOverride(&n, child.ID); err != nil {
-					return err
-				}
-				next.nodes[n.ID] = n
-				origins[n.ID] = child.ID
-				if err := expand(child.ID, n.ID, depth+1); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-		depth := 0
-		for p := instance.Parent; p != ""; p = d.nodes[p].Parent {
-			depth++
-			if depth > MaxDepth {
-				return fail(errors.New("instance parent depth exceeded"))
-			}
-		}
-		if err := expand(c.Source, id, depth); err != nil {
-			return fail(err)
-		}
-		if len(used) != len(c.Overrides) {
-			return fail(errors.New("component override is outside source subtree"))
-		}
+	// Definitions may contain instance references, but not independent
+	// definitions. All nested occurrences expand from the immutable authored
+	// node map, never from another instance's already-materialized output.
+	authored := maps.Clone(next.nodes)
+	if err := expandComponents(ctx, next, authored, index, components, origins); err != nil {
+		return fail(err)
 	}
 	return next, origins, losses, nil
 }

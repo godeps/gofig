@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json/v2"
 	"errors"
 	"image"
 	"math"
 
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
+	"github.com/godeps/gofig/render/textshape"
 )
 
 // TileUpdate contains independent PNG source-replacement rectangles. The
@@ -32,6 +34,7 @@ type TileSession struct {
 	width, height int
 	background    uint32
 	fonts         *fontfallback.Catalog
+	shaping       *textshape.Catalog
 	pixelSnap     bool
 	previous      []tileKey
 	valid         bool
@@ -52,6 +55,7 @@ type tileKey struct {
 	fontWeight         uint16
 	fontItalic         bool
 	maxLines           int32
+	textHash           [32]byte
 }
 
 func NewTileSession(renderer *Renderer, tileSize int) (*TileSession, error) {
@@ -64,6 +68,7 @@ func (s *TileSession) Reset() {
 	s.previous = nil
 	s.valid = false
 	s.fonts = nil
+	s.shaping = nil
 	s.width = 0
 	s.height = 0
 }
@@ -73,7 +78,7 @@ type byteSpan struct {
 	size  int
 }
 
-func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
+func tileKeys(ctx context.Context, f render.Frame, shaping bool) ([]tileKey, bool, error) {
 	if len(f.Draws) > 20000 {
 		return nil, false, nil
 	}
@@ -94,7 +99,7 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		if err := admit(d); err != nil {
+		if err := admitWithShaping(d, shaping); err != nil {
 			return nil, false, nil
 		}
 		// Integer rectangles, clipping and isolated normal-opacity
@@ -180,6 +185,19 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 				k.crop = *d.ImageCrop
 			}
 		case render.Text:
+			if shaping {
+				// Include all rich-text styles, feature and variation
+				// arrays in the key. No borrowed mutable slice is retained.
+				raw, err := json.Marshal(d, json.Deterministic(true))
+				if err != nil {
+					return nil, false, err
+				}
+				textBytes += len(raw)
+				if textBytes > 4<<20 {
+					return nil, false, nil
+				}
+				k.textHash = sha256.Sum256(raw)
+			}
 			textBytes += len(d.Characters) + len(d.FontFamily)
 			if textBytes > 4<<20 {
 				return nil, false, nil
@@ -210,11 +228,7 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 	if err := f.Validate(ctx); err != nil {
 		return TileUpdate{}, err
 	}
-	keys, eligible, err := tileKeys(ctx, f)
-	if s.renderer.Shaping != nil {
-		eligible = false
-		keys = nil
-	}
+	keys, eligible, err := tileKeys(ctx, f, s.renderer.Shaping != nil)
 	if err != nil {
 		return TileUpdate{}, err
 	}
@@ -229,6 +243,7 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		s.height = f.Height
 		s.background = f.BackgroundARGB
 		s.fonts = s.renderer.Fonts
+		s.shaping = s.renderer.Shaping
 		s.pixelSnap = s.renderer.PixelSnap
 		s.valid = true
 	}
@@ -244,7 +259,7 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		return result, nil
 	}
 	if !eligible || !s.valid || s.width != f.Width || s.height != f.Height || s.background != f.BackgroundARGB ||
-		s.fonts != s.renderer.Fonts || s.pixelSnap != s.renderer.PixelSnap || len(s.previous) != len(keys) {
+		s.fonts != s.renderer.Fonts || s.shaping != s.renderer.Shaping || s.pixelSnap != s.renderer.PixelSnap || len(s.previous) != len(keys) {
 		return full()
 	}
 	cols := (f.Width + s.size - 1) / s.size
