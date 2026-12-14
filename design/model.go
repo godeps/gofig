@@ -377,6 +377,40 @@ func checkRecord(n Node, hasCompatibility bool) error {
 			return err
 		}
 	}
+	if _, ok := n.Extensions[LayoutExtension]; ok {
+		if hasCompatibility {
+			return errors.New("layout extension not supported for compatibility-backed data")
+		}
+		if _, err := n.NativeLayout(); err != nil {
+			return err
+		}
+	}
+	for _, key := range []string{VariablesExtension, BindingsExtension, ComponentExtension, TypographyExtension} {
+		if _, ok := n.Extensions[key]; !ok {
+			continue
+		}
+		if hasCompatibility {
+			return errors.New("native resources not supported for compatibility-backed data")
+		}
+		switch key {
+		case VariablesExtension:
+			if _, err := n.Variables(); err != nil {
+				return err
+			}
+		case BindingsExtension:
+			if _, err := n.Bindings(); err != nil {
+				return err
+			}
+		case ComponentExtension:
+			if _, err := n.Component(); err != nil {
+				return err
+			}
+		case TypographyExtension:
+			if _, err := n.Typography(); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
@@ -388,6 +422,15 @@ func (d *Document) checkNode(n Node) error {
 		parent, ok := d.nodes[n.Parent]
 		if !ok || (!(d.HasCompatibility() && sourceRecord(n)) && !editableContainer(parent)) {
 			return fmt.Errorf("invalid container for %s", n.ID)
+		}
+		if parent.Extensions[ComponentExtension] != nil {
+			c, err := parent.Component()
+			if err != nil {
+				return err
+			}
+			if c.Source != "" {
+				return errors.New("instance cannot contain authored children")
+			}
 		}
 	}
 	if n.Image != "" {
@@ -412,6 +455,17 @@ func checkManifest(m Manifest) error {
 	return nil
 }
 func (d *Document) Validate(ctx context.Context) error {
+	if err := d.validateStructure(ctx); err != nil {
+		return err
+	}
+	if !d.HasCompatibility() {
+		if _, err := d.resolveNative(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (d *Document) validateStructure(ctx context.Context) error {
 	m := d.manifest
 	if e := checkManifest(m); e != nil {
 		return e

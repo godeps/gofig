@@ -195,6 +195,9 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 		return err
 	}
 	for _, draw := range s.Frame.Draws {
+		if draw.Op == render.Text && (len(draw.TextRuns) != 0 || len(draw.FontAxes) != 0 || len(draw.FontFeatures) != 0 || draw.LineHeight != 0 || draw.LetterSpacing != 0 || draw.ParagraphSpacing != 0 || draw.TextAlign != "" && draw.TextAlign != "LEFT" || draw.TextValign != "" && draw.TextValign != "TOP") {
+			return fmt.Errorf("%w: advanced typography requires shaped PNG or editable FIG export", ErrUnsupported)
+		}
 		switch draw.Op {
 		case render.Rectangle, render.Ellipse, render.Image, render.Text:
 		default:

@@ -8,3 +8,7 @@
 - **Go modules**: third-party Go dependencies and exact versions are recorded in `go.mod` and `go.sum`; each dependency retains its own license.
 
 - **uniseg**: Unicode grapheme and line segmentation, v0.4.7, MIT License; see [LICENSES/Uniseg-MIT.txt](LICENSES/Uniseg-MIT.txt).
+
+- **go-text/typesetting**: Go HarfBuzz shaping, OpenType and bidirectional
+  text processing, v0.3.5, BSD-3-Clause or Unlicense;
+  see [LICENSES/GoText-BSD-3-Clause-Unlicense.txt](LICENSES/GoText-BSD-3-Clause-Unlicense.txt).

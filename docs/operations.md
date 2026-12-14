@@ -46,3 +46,14 @@ and canonical-payload byte limits, checks exact revisions, and supports
 serialize access. A candidate exceeding the budget is rejected before
 commit; an external edit requires explicit reset. This is in-memory history,
 not persistent revision storage or a full FIG history engine.
+
+## Independent native resources
+
+The following native-only operations replace whole typed declarations:
+`set-layout`, `set-variables`, `set-bindings`, `set-component` and
+`set-text-format`. Their values are respectively `layout`, `variables`,
+`bindings`, `component` and `typography`. The same optional fields are
+accepted by native `add`. FIG and source-backed native editing retain their
+existing supported scope. Batch validation checks resulting references,
+layout, overrides and text ranges before commit. See
+[native resources](native-resources.md) and the embedded schema.

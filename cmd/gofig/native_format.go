@@ -410,14 +410,14 @@ func mergeNative(ctx context.Context, base, ours, theirs, dest, resolutionFile s
 	}
 	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": dest})
 }
-func renderNative(ctx context.Context, input, idText, dest string, viewport preview.Viewport, fonts []string, backend, projection string, out io.Writer) error {
+func renderNative(ctx context.Context, input, idText, dest string, viewport preview.Viewport, fonts []string, backend, projection string, shapeText bool, out io.Writer) error {
 	d, e := design.OpenPath(ctx, input)
 	if e != nil {
 		return e
 	}
 	var png []byte
 	if projection == "direct" || (projection == "auto" && !d.HasCompatibility()) {
-		png, e = renderWithBackend(ctx, backend, fonts, func(_ *render.Renderer) (render.Frame, error) {
+		png, e = renderWithBackend(ctx, backend, fonts, shapeText, func(_ *render.Renderer) (render.Frame, error) {
 			projected, err := scene.Project(ctx, d, idText, viewport)
 			return projected.Frame, err
 		})
@@ -434,7 +434,7 @@ func renderNative(ctx context.Context, input, idText, dest string, viewport prev
 		if err != nil {
 			return err
 		}
-		png, e = renderWithBackend(ctx, backend, fonts, func(r *render.Renderer) (render.Frame, error) {
+		png, e = renderWithBackend(ctx, backend, fonts, shapeText, func(r *render.Renderer) (render.Frame, error) {
 			return preview.NewLayoutView(model, r).SelectionFrame(ctx, []codec.ID{id}, viewport)
 		})
 	}

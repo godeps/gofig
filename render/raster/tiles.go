@@ -24,7 +24,8 @@ type TileUpdate struct {
 // TileSession retains only immutable draw keys, not an unbounded raster or
 // document cache. Calls and edits to its renderer must be serial. A dropped
 // update requires Reset. The restricted fast path supports flat integer
-// rectangles, axis-aligned images and regular text; complex scenes redraw.
+// rectangles, axis-aligned images, regular text, rectangular clips and
+// normal opacity groups; unsupported scenes redraw.
 type TileSession struct {
 	renderer      *Renderer
 	size          int
@@ -82,6 +83,13 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 	var imagePixels int64
 	validatedImages := map[[32]byte]bool{}
 	canvas := image.Rect(0, 0, f.Width, f.Height)
+	type group struct {
+		begin        int
+		clip, bounds image.Rectangle
+		pixels       int64
+	}
+	stack := []group{{begin: -1, clip: canvas}}
+	var layerPixels int64
 	for _, d := range f.Draws {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
@@ -89,8 +97,43 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 		if err := admit(d); err != nil {
 			return nil, false, nil
 		}
-		// The vector rasterizer's antialiasing may depend on the clipped
-		// surface origin. Keep curves/groups/paths outside the tile path.
+		// Integer rectangles, clipping and isolated normal-opacity
+		// compositing have pixel-local semantics. Other vector/paint
+		// operations retain full rendering.
+		current := &stack[len(stack)-1]
+		if d.Op == render.EndGroup {
+			if len(stack) == 1 {
+				return nil, false, nil
+			}
+			g := *current
+			stack = stack[:len(stack)-1]
+			layerPixels -= g.pixels
+			keys[g.begin].bounds = g.bounds
+			keys = append(keys, tileKey{op: d.Op, bounds: g.bounds})
+			parent := &stack[len(stack)-1]
+			parent.bounds = parent.bounds.Union(g.bounds)
+			continue
+		}
+		if d.Op == render.BeginOpacityGroup || d.Op == render.BeginClip {
+			clip := current.clip
+			var pixels int64
+			if d.Op == render.BeginClip {
+				b, err := rect(d)
+				if err != nil {
+					return nil, false, nil
+				}
+				clip = clip.Intersect(b)
+			} else {
+				pixels = int64(clip.Dx()) * int64(clip.Dy())
+				if layerPixels+pixels > 32<<20 {
+					return nil, false, errors.New("opacity group pixel budget exceeded")
+				}
+				layerPixels += pixels
+			}
+			stack = append(stack, group{begin: len(keys), clip: clip, pixels: pixels})
+			keys = append(keys, tileKey{op: d.Op, transform: d.Transform, width: d.Width, height: d.Height, argb: d.ARGB})
+			continue
+		}
 		if d.Op != render.Rectangle && d.Op != render.Image && d.Op != render.Text || d.Radius != 0 {
 			return nil, false, nil
 		}
@@ -98,11 +141,14 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 		if e != nil {
 			return nil, false, nil
 		}
+
 		for _, n := range []int{b.Min.X, b.Min.Y, b.Max.X, b.Max.Y} {
 			if math.Abs(float64(n)) > 1<<20 {
 				return nil, false, nil
 			}
 		}
+		b = b.Intersect(current.clip)
+		current.bounds = current.bounds.Union(b)
 		k := tileKey{op: d.Op, bounds: b, transform: d.Transform, width: d.Width, height: d.Height, argb: d.ARGB}
 		switch d.Op {
 		case render.Image:
@@ -147,6 +193,9 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 		}
 		keys = append(keys, k)
 	}
+	if len(stack) != 1 {
+		return nil, false, nil
+	}
 	return keys, true, nil
 }
 
@@ -162,6 +211,10 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		return TileUpdate{}, err
 	}
 	keys, eligible, err := tileKeys(ctx, f)
+	if s.renderer.Shaping != nil {
+		eligible = false
+		keys = nil
+	}
 	if err != nil {
 		return TileUpdate{}, err
 	}
@@ -217,6 +270,9 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		if err := ctx.Err(); err != nil {
 			return TileUpdate{}, err
 		}
+		if k.op != s.previous[i].op {
+			return full()
+		}
 		if k != s.previous[i] {
 			mark(k.bounds)
 			mark(s.previous[i].bounds)
@@ -240,14 +296,21 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		region := image.Rect(x, y, min(x+s.size, f.Width), min(y+s.size, f.Height))
 		tile := render.Frame{Width: region.Dx(), Height: region.Dy(), BackgroundARGB: f.BackgroundARGB}
 		for j, k := range keys {
-			if k.bounds.Intersect(region).Empty() {
+			group := k.op == render.BeginClip || k.op == render.BeginOpacityGroup || k.op == render.EndGroup
+			if !group && k.bounds.Intersect(region).Empty() {
 				continue
 			}
 			d := f.Draws[j]
-			d.Transform[2] -= float32(region.Min.X)
-			d.Transform[5] -= float32(region.Min.Y)
+			// Keep delimiters even for empty subgroups, so opacity and
+			// clipping are balanced. Unbounded opacity and end markers
+			// do not accept a translation.
+			if d.Op != render.BeginOpacityGroup && d.Op != render.EndGroup {
+				d.Transform[2] -= float32(region.Min.X)
+				d.Transform[5] -= float32(region.Min.Y)
+			}
 			tile.Draws = append(tile.Draws, d)
 		}
+
 		png, err := s.renderer.PNG(ctx, tile)
 		if err != nil {
 			return TileUpdate{}, err

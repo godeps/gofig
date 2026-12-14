@@ -38,8 +38,9 @@ solid colors, original image fills and basic typography, plus versioned native a
 serialization and merge do not require a FIG intermediate file. FIG export creates a derived codec model in memory. Independent native
 rendering now supports direct scene projection; compatibility-backed rendering
 retains the FIG adapter. See [visual export](visual-export.md). The independent native subset does not directly model arbitrary
-vectors, complex effects, clipping/masks, layout constraints, component
-instances, variables, text runs or opaque Kiwi provenance. Strict independent-native import
+vectors, complex effects, masks, arbitrary layout constraints, full component
+semantics or opaque Kiwi provenance. The experimental independent resource,
+stack and rich text subset is described in [native resources](native-resources.md). Strict independent-native import
 refuses unknown schemas and any reported losses; `--allow-loss` is an explicit
 opt-in and returns a compatibility report, including skipped data. It is not
 a lossless round trip for complex real designs. Official Figma import

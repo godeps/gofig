@@ -51,13 +51,26 @@ func (r *Report) add(id, field, reason string) {
 // authoritative and no temporary FIG file is needed.
 func Project(ctx context.Context, source *design.Document, allowLoss bool) (*codec.Document, Report, error) {
 	report := Report{Losses: []Loss{}, IDMapping: map[string]string{}}
-	if e := source.Validate(ctx); e != nil {
-		return nil, report, e
+	if source == nil {
+		return nil, report, errors.New("document required")
 	}
 	if source.HasCompatibility() {
+		if e := source.Validate(ctx); e != nil {
+			return nil, report, e
+		}
 		return projectPreserving(ctx, source)
 	}
-	index := source.ChildIndex()
+	view, e := source.ResolveNative(ctx)
+	if e != nil {
+		return nil, report, e
+	}
+	for _, loss := range view.Losses() {
+		report.add(loss.NodeID, "extensions."+loss.Extension, "native resource will be materialized as independent FIG layers or values")
+	}
+	if report.LossCount > 0 && !allowLoss {
+		return nil, report, ErrLoss
+	}
+	index := view.ChildIndex()
 	pages := index[""]
 	out, e := codec.NewDocument(ctx, pages[0].Name)
 	if e != nil {
@@ -70,7 +83,7 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				return e
 			}
 			for key := range n.Extensions {
-				if key != "figOrigin" && key != design.AppearanceExtension {
+				if key != "figOrigin" && key != design.AppearanceExtension && key != design.LayoutExtension && key != design.TypographyExtension {
 					report.add(n.ID, "extensions."+key, "not mapped to FIG")
 				}
 			}
@@ -81,6 +94,29 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 			if n.Image != "" {
 				spec.Image, _ = source.Asset(n.Image)
 			}
+			layout, e := n.NativeLayout()
+			if e != nil {
+				return e
+			}
+			if layout.Stack != nil {
+				st := layout.Stack
+				primary, counter := "FIXED", "FIXED"
+				main, cross := st.HugWidth, st.HugHeight
+				if st.Direction == "VERTICAL" {
+					main, cross = cross, main
+				}
+				if main {
+					primary = "RESIZE_TO_FIT"
+				}
+				if cross {
+					counter = "RESIZE_TO_FIT"
+				}
+				spec.Layout.Stack = &codec.StackLayout{Direction: st.Direction, PrimarySize: primary, CounterSize: counter, Gap: st.Gap, Padding: st.Padding, Justify: st.Justify, Align: st.Align}
+			}
+			spec.Layout.Absolute, spec.Layout.Grow, spec.Layout.Align = layout.Absolute, layout.Grow, layout.AlignSelf
+			if layout.Stretch {
+				spec.Layout.Align = "STRETCH"
+			}
 			appearance, e := n.Appearance()
 			if e != nil {
 				return e
@@ -90,9 +126,21 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				visible := false
 				spec.Visual.Visible = &visible
 			}
+			typography, e := n.Typography()
+			if e != nil {
+				return e
+			}
+			if n.Extensions[design.TypographyExtension] != nil {
+				spec.Typography = codecTypography(typography)
+			}
 			id, e := out.AddLayer(ctx, spec)
 			if e != nil {
 				return fmt.Errorf("native node %s: %w", n.ID, e)
+			}
+			if len(typography.Runs) > 0 {
+				if err := exportTextRuns(ctx, out, id, n.Text, typography); err != nil {
+					return err
+				}
 			}
 			if n.Image != "" && appearance.ImageMode != "" && appearance.ImageMode != "cover" {
 				if e := out.SetImageLayout(ctx, id, spec.Image, codec.ImageLayout{Fit: appearance.ImageMode, Crop: appearance.Crop}); e != nil {
@@ -139,7 +187,10 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 	return source.VisitFields(ctx, id, func(f *kiwi.Field, raw []byte) error {
 		if n.Kind != "DOCUMENT" && n.Kind != "CANVAS" {
 			switch f.Name {
-			case "opacity", "cornerRadius", "frameMaskDisabled":
+			case "opacity", "cornerRadius", "frameMaskDisabled",
+				"stackMode", "stackPrimarySizing", "stackCounterSizing", "stackJustify", "stackCounterAlign",
+				"stackSpacing", "stackVerticalPadding", "stackPaddingRight", "stackPaddingBottom", "stackHorizontalPadding", "stackPadding",
+				"stackChildPrimaryGrow", "stackChildAlignSelf", "stackPositioning":
 				return nil
 			}
 		}
@@ -215,6 +266,53 @@ func nativeBitmapPlacement(p codec.Paint) (string, *[4]float32, bool) {
 	default:
 		return "", nil, false
 	}
+}
+
+// nativeStack maps the intentionally bounded portable subset. Unsupported
+// layout declarations are kept in the compatibility-backed path.
+func nativeStack(n codec.Node) (design.NativeLayout, error) {
+	l := design.NativeLayout{Absolute: n.LayoutAbsolute, Grow: n.LayoutGrow}
+	switch n.LayoutAlign {
+	case "", "AUTO", "INHERIT":
+	case "MIN", "CENTER", "MAX":
+		l.AlignSelf = n.LayoutAlign
+	case "STRETCH":
+		l.Stretch = true
+	default:
+		return l, errors.New("unsupported child alignment")
+	}
+	s := n.Stack
+	if s.Direction == "" || s.Direction == "NONE" {
+		return l, nil
+	}
+	if n.Kind != "FRAME" || s.Wrap || s.ReversesPaintOrder() || s.Flow != "" && s.Flow != "AUTO" || s.AlignContent != "" || s.State().UnsupportedReflow != "" {
+		return l, errors.New("unsupported stack behavior")
+	}
+	if s.Direction != "HORIZONTAL" && s.Direction != "VERTICAL" {
+		return l, errors.New("unsupported stack direction")
+	}
+	for _, axis := range []string{s.PrimarySize, s.CounterSize} {
+		switch axis {
+		case "", "FIXED", "RESIZE_TO_FIT", "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE":
+		default:
+			return l, errors.New("unsupported stack sizing")
+		}
+	}
+	main, cross := s.HugAxes()
+	hw, hh := main, cross
+	if s.Direction == "VERTICAL" {
+		hw, hh = hh, hw
+	}
+	justify := s.Justify
+	if justify == "SPACE_EVENLY" {
+		justify = "SPACE_BETWEEN"
+	}
+	gap := s.Gap
+	if justify == "SPACE_BETWEEN" {
+		gap = 0
+	}
+	l.Stack = &design.Stack{Direction: s.Direction, Gap: gap, Padding: s.Padding, Justify: justify, Align: s.Align, HugWidth: hw, HugHeight: hh}
+	return l, nil
 }
 
 // Import converts the independently editable subset. Unsupported records are
@@ -321,8 +419,15 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 					report.add(id.String(), "clip", "unsupported clipping geometry")
 				}
 			}
-			if n.Locked || n.IsMask || n.Stack.Direction != "" || n.HasSymbol || n.ComponentSet {
-				report.add(id.String(), "nodeSemantics", "lock/mask/layout/component semantics not mapped")
+			if n.Locked || n.IsMask || n.HasSymbol || n.ComponentSet {
+				report.add(id.String(), "nodeSemantics", "lock/mask/component semantics not mapped")
+			}
+			layout, layoutErr := nativeStack(n)
+			if layoutErr == nil {
+				layoutErr = target.SetNativeLayout(layout)
+			}
+			if layoutErr != nil {
+				report.add(id.String(), "layout", layoutErr.Error())
 			}
 			if kind == "TEXT" {
 				target.Text, target.Font, target.FontStyle, target.FontSize = n.Text, n.FontFamily, n.FontStyle, n.FontSize
@@ -416,7 +521,29 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 		return nil, report, ErrLoss
 	}
 	result, e := design.FromRecords(ctx, identity(sourceSHA256), nodes, assets)
-	return result, report, e
+	if e != nil {
+		return nil, report, e
+	}
+	// A portable layout import may not silently reinterpret stale cached
+	// geometry or unrepresented sizing. Check every derived rectangle.
+	view, e := result.ResolveNative(ctx)
+	if e != nil {
+		return nil, report, e
+	}
+	for _, n := range nodes {
+		effective, ok := view.Node(n.ID)
+		if !ok {
+			return nil, report, errors.New("missing imported layout node")
+		}
+		difference := func(a, b float32) bool { return a-b > 0.01 || b-a > 0.01 }
+		if difference(n.X, effective.X) || difference(n.Y, effective.Y) || difference(n.Width, effective.Width) || difference(n.Height, effective.Height) {
+			report.add(n.ID, "layout.geometry", "stored FIG layout differs from portable evaluation")
+		}
+	}
+	if report.LossCount > 0 && !allowLoss {
+		return nil, report, ErrLoss
+	}
+	return result, report, nil
 }
 
 // ResolveNativeID returns the full projection mapping, even when the public report is bounded.

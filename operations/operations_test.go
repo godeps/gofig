@@ -127,3 +127,38 @@ func TestNativeAppearanceOperation(t *testing.T) {
 		t.Fatal("native-only operation not rejected", err)
 	}
 }
+
+func TestNativeResourceBatch(t *testing.T) {
+	ctx := t.Context()
+	d, err := design.New("Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := d.Pages()[0].ID
+	gap := float32(8)
+	res, err := ApplyNative(ctx, d, []Operation{
+		{Op: "set-variables", ID: page, Variables: &design.Variables{"gap": {Number: &gap}}},
+		{Op: "add", Parent: page, Ref: "frame", Kind: "FRAME", Width: ptr(float32(100)), Height: ptr(float32(40))},
+		{Op: "set-layout", ID: "$frame", Layout: &design.NativeLayout{Stack: &design.Stack{Direction: "HORIZONTAL"}}},
+		{Op: "set-bindings", ID: "$frame", Bindings: &design.Bindings{"gap": {Page: page, Name: "gap"}}},
+		{Op: "add", Parent: "$frame", Ref: "a", Kind: "RECTANGLE", Width: ptr(float32(20)), Height: ptr(float32(20))},
+		{Op: "add", Parent: "$frame", Ref: "b", Kind: "RECTANGLE", Width: ptr(float32(20)), Height: ptr(float32(20))},
+	}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := d.ResolveNative(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, ok := v.Node(res.Refs["b"])
+	if !ok || b.X != 28 {
+		t.Fatal("binding or layout missing", b)
+	}
+	rev, _ := d.Revision(ctx)
+	_, err = ApplyNative(ctx, d, []Operation{{Op: "set-variables", ID: page, Variables: &design.Variables{}}}, Options{})
+	after, _ := d.Revision(ctx)
+	if err == nil || rev != after {
+		t.Fatal("dangling resource not rolled back", err)
+	}
+}

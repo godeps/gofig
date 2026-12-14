@@ -66,3 +66,36 @@ GOMAXPROCS=4 CGO_ENABLED=0 go test ./design/scene -run '^$' \
 GOMAXPROCS=4 CGO_ENABLED=0 go test ./render/pure -run '^$' \
   -bench '^BenchmarkPure(Full|Tile)Raster$' -benchtime=300ms -count=5 -benchmem
 ```
+
+## Grouped Raster updates (v0.1.15 candidate)
+
+Linux amd64, Intel Xeon E5-2673 v4, Go 1.27.4, CGO disabled,
+GOMAXPROCS=4. Synthetic 1024x1024 scene: 64 rectangular clips, 64 isolated
+normal-opacity groups, 4096 integer rectangular leaves. Each timed edit
+changes one leaf's fill and encodes either a complete PNG or one 128x128
+replacement tile. Initial rendering is excluded. Three runs, 300ms
+benchmark time, with other test workloads active on the host.
+
+| Metric | Full | Tile |
+| --- | ---: | ---: |
+| Mean ns/op, median of three benchmark runs | 94,527,611 | 13,322,322 |
+| B/op (median) | 9,630,008 | 2,731,296 |
+| allocs/op | 8,418 | 244 |
+
+Individual full ns/op: 73,051,789; 101,201,334; 94,527,611.
+Individual tile ns/op: 13,087,420; 13,396,802; 13,322,322.
+Median of run means is 85.9% lower for this admitted synthetic scene.
+Allocation bytes/op are about 71.6% lower. This is not an end-to-end
+large-FIG latency distribution or peak RSS result.
+
+Reproduce:
+
+```sh
+CGO_ENABLED=0 GOMAXPROCS=4 go test ./render/raster -run '^$' \
+  -bench 'BenchmarkGrouped(Full|Tile)Raster$' -benchtime=300ms -count=3 -benchmem
+```
+
+`TestTileNestedGroupsParity` compares every reconstructed pixel with a
+full render after leaf, group alpha, clip, bitmap and position edits.
+Rounded geometry falls back to full rendering in this path. Shaped text,
+masks, arbitrary paths/effects and non-normal blend modes are not covered.

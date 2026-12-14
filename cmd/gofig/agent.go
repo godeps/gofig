@@ -130,8 +130,9 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeModelTypes"] = []string{"PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT"}
 		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "compatibility-backed native rendering uses derived FIG model; independent native rendering defaults to direct scene projection", "native font weight editing not yet supported"}
 		result["operations"] = names
-		result["nativeOnlyOperations"] = []string{"set-appearance"}
+		result["nativeOnlyOperations"] = []string{"set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format"}
 		result["nativeAppearanceExtension"] = "gofig.appearance/v1"
+		result["nativeResourceExtensions"] = []string{"gofig.layout/v1", "gofig.variables/v1", "gofig.bindings/v1", "gofig.component/v1", "gofig.typography/v1"}
 		result["nativeRenderer"] = nativeBuild
 		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true // default backend, retained for older clients
@@ -140,6 +141,7 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["preferredRenderBackends"] = []string{"skia", "raster"}
 		result["renderBackendAliases"] = map[string]string{"native": "skia", "pure": "raster"}
 		result["rasterRenderer"] = true
+		result["rasterTextShaping"] = true
 		result["nativeProjections"] = []string{"auto", "direct", "fig"}
 		result["visualExportFormats"] = []string{"svg", "html", "pdf"}
 		result["lookupValidationScopes"] = []string{"fig-structure-and-selected-layer", "gofig-selected-record"}
@@ -526,6 +528,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	dest := f.String("output", "", "new PNG")
 	backend := f.String("backend", "skia", "skia or raster (native/pure aliases supported)")
 	projection := f.String("projection", "auto", "auto, direct or fig (native source projection)")
+	shapeText := f.Bool("shape-text", false, "use OpenType shaping with raster and explicit fonts")
 	x := f.Float64("x", 0, "viewport x")
 	y := f.Float64("y", 0, "viewport y")
 	w := f.Float64("width", 0, "viewport width")
@@ -549,6 +552,9 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	if *backend != "skia" && *backend != "raster" {
 		return agentErr("invalid_arguments", errors.New("unknown render backend"))
 	}
+	if *shapeText && (*backend != "raster" || len(fonts) == 0) {
+		return agentErr("invalid_arguments", errors.New("shape-text requires raster backend and explicit --font"))
+	}
 	if *backend == "skia" && !nativeBuild {
 		return render.ErrUnavailable
 	}
@@ -559,7 +565,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 		if *compact {
 			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
 		}
-		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, *backend, *projection, out)
+		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, *backend, *projection, *shapeText, out)
 	}
 	if *projection == "direct" {
 		return agentErr("invalid_arguments", errors.New("direct projection requires independent native input"))
@@ -574,7 +580,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 		return err
 	}
 	vp := fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}
-	png, err := renderWithBackend(ctx, *backend, fonts, func(r *render.Renderer) (render.Frame, error) {
+	png, err := renderWithBackend(ctx, *backend, fonts, *shapeText, func(r *render.Renderer) (render.Frame, error) {
 		if r == nil {
 			return doc.Preview(ctx, id, vp)
 		}

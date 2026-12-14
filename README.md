@@ -19,13 +19,14 @@ The project is an independent Go implementation derived in part from OpenPencil.
 | `prepare` / `bundle` | Build and validate content-addressed prepared-design bundles, including compact and large-document variants. |
 | `preview` / `render` | Build preview scenes, calculate layout and optionally rasterize with native Skia/Yoga. |
 | `render/fontfallback` | Discover locally installed fonts and measure/draw CJK, Latin and numeric text with the same glyph fallback. No font redistribution. |
+| `render/textshape` | Opt-in HarfBuzz shaping, bidi and outline rendering with explicit local fonts. |
 | `render/textlayout` | Pure-Go policy-based text auto-wrap, font fit, height limits, semantic phrase protection and structured Agent candidates. |
 | `operations` | Shared CLI and SDK batch operations with explicit asset resolution. |
 | `render/raster` | Go software raster backend with bounded tiled updates and explicit feature limits. |
 | `render/skia` | Named entry point for the existing native Skia renderer. |
 | `render/pure` | Deprecated compatible alias of `render/raster`. |
 | `diagnostics` | Read-only native design quality checks. |
-| `design/scene` | Direct scene projection of independent native documents. |
+| `design/scene` | Direct scene projection, including supported native layout, resources and typography. |
 | `design/visualexport` | Bounded SVG, static HTML/CSS and vector PDF visual export. |
 | `canvas` | Headless canvas sessions, editing tools, image export and mutual-TLS gRPC server. |
 | `canvas/v1` / `canvas/wire` | Versioned remote client and wire protocol. |
@@ -35,7 +36,7 @@ The core SDK, FIG read/write, preparation and remote client work with `CGO_ENABL
 ## Install
 
 ```sh
-go get github.com/godeps/gofig@v0.1.14
+go get github.com/godeps/gofig@v0.1.15
 ```
 
 ## SDK example

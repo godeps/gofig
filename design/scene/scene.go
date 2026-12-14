@@ -20,8 +20,9 @@ var ErrUnsupported = errors.New("gofig direct scene: unsupported native semantic
 
 // Layer identifies the original editable record for one drawing operation.
 type Layer struct {
-	ID   string
-	Name string
+	ID       string
+	Name     string
+	SourceID string // original authored record for a component occurrence
 }
 
 // Scene retains stable native IDs alongside a backend-independent frame.
@@ -50,7 +51,7 @@ func rgba(c *design.Color) uint32 {
 
 func supported(n design.Node) error {
 	for k := range n.Extensions {
-		if k != "figOrigin" && k != design.AppearanceExtension {
+		if k != "figOrigin" && k != design.AppearanceExtension && k != design.LayoutExtension && k != design.TypographyExtension {
 			return fmt.Errorf("%w: node %s extension %s", ErrUnsupported, n.ID, k)
 		}
 	}
@@ -82,10 +83,11 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 	if d.HasCompatibility() {
 		return result, fmt.Errorf("%w: FIG compatibility-backed document", ErrUnsupported)
 	}
-	if err := d.Validate(ctx); err != nil {
+	view, err := d.ResolveNative(ctx)
+	if err != nil {
 		return result, err
 	}
-	n, ok := d.Node(id)
+	n, ok := view.Node(id)
 	if !ok {
 		return result, errors.New("native node not found")
 	}
@@ -97,7 +99,7 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 		if err := ctx.Err(); err != nil {
 			return Scene{}, err
 		}
-		ancestor, ok := d.Node(p)
+		ancestor, ok := view.Node(p)
 		if !ok {
 			return Scene{}, errors.New("missing ancestor")
 		}
@@ -126,7 +128,7 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 			return errors.New("scene draw limit exceeded")
 		}
 		result.Frame.Draws = append(result.Frame.Draws, draw)
-		result.Layers = append(result.Layers, Layer{ID: n.ID, Name: n.Name})
+		result.Layers = append(result.Layers, Layer{ID: n.ID, Name: n.Name, SourceID: view.SourceID(n.ID)})
 		return nil
 	}
 	var walk func(design.Node, float32, float32) error
@@ -204,6 +206,15 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 			draw.TextValign = "TOP"
 			draw.Decoration = "NONE"
 			draw.TextRTL = rightToLeft(n.Text)
+			if n.Extensions[design.TypographyExtension] != nil {
+				t, err := n.Typography()
+				if err != nil {
+					return err
+				}
+				if err = t.ApplyTypography(&draw); err != nil {
+					return err
+				}
+			}
 		default:
 			return fmt.Errorf("%w: node kind %s", ErrUnsupported, n.Type)
 		}
@@ -212,7 +223,7 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 				return err
 			}
 		}
-		children := d.Children(n.ID)
+		children := view.Children(n.ID)
 		clip := appearance.ClipContent && len(children) > 0
 		if clip {
 			if err := appendDraw(n, render.Draw{Op: render.BeginClip, Transform: draw.Transform, Width: n.Width, Height: n.Height}); err != nil {

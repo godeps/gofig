@@ -149,6 +149,504 @@
               }
             }
           }
+        },
+        "gofig.layout/v1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stack": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "enum": [
+                    "HORIZONTAL",
+                    "VERTICAL"
+                  ]
+                },
+                "gap": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10000000
+                },
+                "padding": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  }
+                },
+                "justify": {
+                  "enum": [
+                    "",
+                    "MIN",
+                    "CENTER",
+                    "MAX",
+                    "SPACE_BETWEEN"
+                  ]
+                },
+                "align": {
+                  "enum": [
+                    "",
+                    "MIN",
+                    "CENTER",
+                    "MAX"
+                  ]
+                },
+                "hugWidth": {
+                  "type": "boolean"
+                },
+                "hugHeight": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "direction"
+              ]
+            },
+            "absolute": {
+              "type": "boolean"
+            },
+            "grow": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "stretch": {
+              "type": "boolean"
+            },
+            "alignSelf": {
+              "enum": [
+                "",
+                "MIN",
+                "CENTER",
+                "MAX"
+              ]
+            }
+          }
+        },
+        "gofig.variables/v1": {
+          "type": "object",
+          "maxProperties": 4096,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "number": {
+                "type": "number"
+              },
+              "color": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "r",
+                  "g",
+                  "b",
+                  "a"
+                ],
+                "properties": {
+                  "r": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "g": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "b": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "a": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                }
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 1048576
+              }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "number"
+                ]
+              },
+              {
+                "required": [
+                  "color"
+                ]
+              },
+              {
+                "required": [
+                  "text"
+                ]
+              }
+            ]
+          }
+        },
+        "gofig.bindings/v1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "fill": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                }
+              },
+              "required": [
+                "page",
+                "name"
+              ]
+            },
+            "width": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                }
+              },
+              "required": [
+                "page",
+                "name"
+              ]
+            },
+            "height": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                }
+              },
+              "required": [
+                "page",
+                "name"
+              ]
+            },
+            "fontSize": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                }
+              },
+              "required": [
+                "page",
+                "name"
+              ]
+            },
+            "text": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                }
+              },
+              "required": [
+                "page",
+                "name"
+              ]
+            },
+            "gap": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "page": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{32}$"
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                }
+              },
+              "required": [
+                "page",
+                "name"
+              ]
+            }
+          }
+        },
+        "gofig.component/v1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "type": "boolean"
+            },
+            "source": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            },
+            "overrides": {
+              "type": "object",
+              "maxProperties": 4096,
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1048576
+                  },
+                  "fill": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "r",
+                      "g",
+                      "b",
+                      "a"
+                    ],
+                    "properties": {
+                      "r": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "g": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "b": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "a": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  },
+                  "hidden": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "gofig.typography/v1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lineHeight": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "letterSpacing": {
+              "type": "number",
+              "minimum": -10000,
+              "maximum": 10000
+            },
+            "features": {
+              "type": "object",
+              "maxProperties": 256,
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{4}$"
+              },
+              "additionalProperties": {
+                "type": "boolean"
+              }
+            },
+            "axes": {
+              "type": "object",
+              "maxProperties": 64,
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]{4}$"
+              },
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "horizontal": {
+              "enum": [
+                "",
+                "LEFT",
+                "CENTER",
+                "RIGHT"
+              ]
+            },
+            "vertical": {
+              "enum": [
+                "",
+                "TOP",
+                "CENTER",
+                "BOTTOM"
+              ]
+            },
+            "direction": {
+              "enum": [
+                "",
+                "AUTO",
+                "LTR",
+                "RTL"
+              ]
+            },
+            "paragraphSpacing": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "runs": {
+              "type": "array",
+              "maxItems": 128,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "lineHeight": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "letterSpacing": {
+                    "type": "number",
+                    "minimum": -10000,
+                    "maximum": 10000
+                  },
+                  "features": {
+                    "type": "object",
+                    "maxProperties": 256,
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9]{4}$"
+                    },
+                    "additionalProperties": {
+                      "type": "boolean"
+                    }
+                  },
+                  "axes": {
+                    "type": "object",
+                    "maxProperties": 64,
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9]{4}$"
+                    },
+                    "additionalProperties": {
+                      "type": "number"
+                    }
+                  },
+                  "end": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "font": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1023
+                  },
+                  "size": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 2048
+                  },
+                  "weight": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 900
+                  },
+                  "italic": {
+                    "type": "boolean"
+                  },
+                  "fill": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "r": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "g": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "b": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "a": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    },
+                    "required": [
+                      "r",
+                      "g",
+                      "b",
+                      "a"
+                    ]
+                  }
+                },
+                "required": [
+                  "end",
+                  "font",
+                  "size",
+                  "weight",
+                  "fill"
+                ]
+              }
+            }
+          }
         }
       }
     }
