@@ -172,3 +172,58 @@ func benchmarkTiles(b *testing.B, tiles bool) {
 }
 func BenchmarkPureFullRaster(b *testing.B) { benchmarkTiles(b, false) }
 func BenchmarkPureTileRaster(b *testing.B) { benchmarkTiles(b, true) }
+
+func TestTileNestedGroupsParity(t *testing.T) {
+	r := &Renderer{}
+	s, err := NewTileSession(r, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := render.Frame{Width: 512, Height: 512, BackgroundARGB: 0xffeeeeee}
+	bitmap := shape(render.Image, 60, 50, 150, 100, 0xffffffff)
+	bitmap.Encoded = tileBitmap(t, false)
+	f.Draws = []render.Draw{
+		shape(render.Rectangle, 0, 0, 512, 512, 0xff112233),
+		shape(render.BeginClip, 40, 40, 150, 150, 0),
+		{Op: render.BeginOpacityGroup, ARGB: 0x99000000},
+		shape(render.Rectangle, 20, 50, 190, 150, 0x88ff0000),
+		{Op: render.BeginOpacityGroup, ARGB: 0x77000000},
+		bitmap,
+		shape(render.Rectangle, 110, 100, 75, 90, 0xff00ff00),
+		{Op: render.EndGroup}, {Op: render.EndGroup}, {Op: render.EndGroup},
+	}
+	canvas := image.NewRGBA(image.Rect(0, 0, 512, 512))
+	check := func(full bool) {
+		t.Helper()
+		u, e := s.Render(t.Context(), f)
+		if e != nil || u.Full != full {
+			t.Fatalf("full=%v, want %v: %v", u.Full, full, e)
+		}
+		if !full && len(u.Tiles) == 0 {
+			t.Fatal("missing patch")
+		}
+		applyTiles(t, canvas, u)
+		b, e := r.PNG(t.Context(), f)
+		if e != nil {
+			t.Fatal(e)
+		}
+		im, e := png.Decode(bytes.NewReader(b))
+		if e != nil {
+			t.Fatal(e)
+		}
+		equalPixels(t, canvas, im)
+	}
+	check(true)
+	f.Draws[6].ARGB = 0xccffff00
+	check(false)
+	f.Draws[4].ARGB = 0xcc000000
+	check(false)
+	f.Draws[1].Transform[2] += 13
+	check(false)
+	f.Draws[5].Encoded = tileBitmap(t, true)
+	check(false)
+	f.Draws[6].Transform[2] += 23
+	check(false)
+	f.Draws[3].Radius = 5
+	check(true)
+}

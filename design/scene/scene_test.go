@@ -20,6 +20,7 @@ import (
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
 	"github.com/godeps/gofig/render/raster"
+	"github.com/godeps/gofig/render/textshape"
 )
 
 func sample(t testing.TB) (*design.Document, string, preview.Viewport) {
@@ -242,5 +243,62 @@ func TestNativeAppearanceSceneParity(t *testing.T) {
 	s, err = scene.Project(ctx, d, child, v)
 	if err != nil || len(s.Frame.Draws) != 0 {
 		t.Fatal("hidden ancestor painted", err)
+	}
+}
+
+func TestNativeRichTextRaster(t *testing.T) {
+	d, err := design.New("Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := "Hello العربية"
+	n := design.Node{Parent: d.Pages()[0].ID, Type: "TEXT", Width: 320, Height: 100, Text: text, Font: "Inter", FontStyle: "Regular", FontSize: 24}
+	ty := design.Typography{Horizontal: "CENTER", Runs: []design.StyledTextRun{
+		{End: len("Hello "), Font: "Inter", Size: 24, Weight: 400, Fill: design.Color{R: 1, A: 1}},
+		{End: len(text), Font: "Noto Naskh Arabic", Size: 30, Weight: 400, Fill: design.Color{B: 1, A: 1}},
+	}}
+	if err = n.SetTypography(ty); err != nil {
+		t.Fatal(err)
+	}
+	id, err := d.Add(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := scene.Project(t.Context(), d, id, preview.Viewport{Bounds: codec.Bounds{Width: 320, Height: 100}, Width: 320, Height: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Frame.Draws) != 1 || len(s.Frame.Draws[0].TextRuns) != 2 {
+		t.Fatal("missing styles")
+	}
+	a, _ := filepath.Abs("../../testdata/fonts/InterVariable.ttf")
+	b, _ := filepath.Abs("../../testdata/fonts/NotoNaskhArabic-Regular.ttf")
+	fonts, err := textshape.Open(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &raster.Renderer{Shaping: fonts}
+	encoded, err := r.PNG(t.Context(), s.Frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	im, err := png.Decode(bytes.NewReader(encoded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	red, blue := 0, 0
+	for y := 0; y < 100; y++ {
+		for x := 0; x < 320; x++ {
+			r, _, b, _ := im.At(x, y).RGBA()
+			if r > b {
+				red++
+			}
+			if b > r {
+				blue++
+			}
+		}
+	}
+	if red < 20 || blue < 20 {
+		t.Fatal("missing styled glyphs", red, blue)
 	}
 }

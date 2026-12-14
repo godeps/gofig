@@ -7,11 +7,12 @@ import (
 	"github.com/godeps/gofig/render/fontfallback"
 	"github.com/godeps/gofig/render/raster"
 	"github.com/godeps/gofig/render/skia"
+	"github.com/godeps/gofig/render/textshape"
 )
 
 // The native path measures layout with its actual loaded fonts. The pure
 // path only projects the supported subset and never silently selects native.
-func renderWithBackend(ctx context.Context, backend string, fonts []string, project func(*render.Renderer) (render.Frame, error)) ([]byte, error) {
+func renderWithBackend(ctx context.Context, backend string, fonts []string, shapeText bool, project func(*render.Renderer) (render.Frame, error)) ([]byte, error) {
 	if backend == "skia" {
 		r, err := skia.NewRenderer(fonts)
 		if err != nil {
@@ -31,7 +32,9 @@ func renderWithBackend(ctx context.Context, backend string, fonts []string, proj
 	r := &raster.Renderer{}
 	for _, d := range f.Draws {
 		if d.Op == render.Text {
-			if len(fonts) > 0 {
+			if shapeText {
+				r.Shaping, err = textshape.Open(fonts...)
+			} else if len(fonts) > 0 {
 				r.Fonts, err = fontfallback.Open(fonts...)
 			} else {
 				r.Fonts, err = fontfallback.NewDefault()

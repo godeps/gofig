@@ -23,6 +23,7 @@ import (
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
 	"github.com/godeps/gofig/render/textlayout"
+	"github.com/godeps/gofig/render/textshape"
 	"golang.org/x/image/vector"
 	_ "golang.org/x/image/webp"
 )
@@ -34,6 +35,8 @@ var ErrUnsupported = errors.New("gofig raster renderer: unsupported drawing")
 // accepted for frames without text. No fonts are installed or fetched.
 type Renderer struct {
 	Fonts *fontfallback.Catalog
+	// Shaping enables OpenType text shaping and supported rich text.
+	Shaping *textshape.Catalog
 	// PixelSnap permits explicitly approximate preview geometry for axis-aligned
 	// fractional rectangles, bitmaps and text. The document is not mutated.
 	PixelSnap bool
@@ -67,7 +70,8 @@ func geometryRect(d render.Draw, snap bool) (image.Rectangle, error) {
 
 // admit is an allowlist. A new Draw field is rejected unless its zero value
 // is present or its semantics have explicitly been reviewed here.
-func admit(d render.Draw) error {
+func admit(d render.Draw) error { return admitWithShaping(d, false) }
+func admitWithShaping(d render.Draw, shape bool) error {
 	check := d
 	check.Op = 0
 	check.Transform = [6]float32{}
@@ -107,6 +111,30 @@ func admit(d render.Draw) error {
 	case render.Path:
 		check.Encoded = nil
 	case render.Text:
+		if shape {
+			// Text shaping validates every admitted typography field and
+			// rejects unsupported semantics before publishing a PNG.
+			check.Characters = ""
+			check.FontFamily = ""
+			check.NamedPostScript = ""
+			check.FontSize = 0
+			check.FontWeight = 0
+			check.FontItalic = false
+			check.TextAlign = ""
+			check.TextValign = ""
+			check.Decoration = ""
+			check.DecorationPaint = render.DecorationPaint{}
+			check.TextRTL = false
+			check.TextRuns = nil
+			check.FontAxes = nil
+			check.FontFeatures = nil
+			check.LineHeight = 0
+			check.LetterSpacing = 0
+			check.ParagraphSpacing = 0
+			check.MaxLines = 0
+			check.DetachedOpticalSize = false
+			break
+		}
 		if d.FontWeight != 0 && (d.FontWeight < 100 || d.FontWeight > 900) || d.FontSize < 8 || d.FontSize > 130 ||
 			d.TextAlign != "" && d.TextAlign != "LEFT" || d.TextValign != "" && d.TextValign != "TOP" ||
 			d.Decoration != "" && d.Decoration != "NONE" || d.MaxLines < 0 {
@@ -165,7 +193,7 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 		return nil, err
 	}
 	for i, d := range f.Draws {
-		if err := admit(d); err != nil {
+		if err := admitWithShaping(d, r != nil && r.Shaping != nil); err != nil {
 			return nil, fmt.Errorf("draw %d (op %d): %w", i, d.Op, err)
 		}
 	}
@@ -263,7 +291,7 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 			if strings.TrimSpace(d.Characters) == "" {
 				continue
 			}
-			if err := r.text(target, visible, box, d); err != nil {
+			if err := r.text(ctx, target, visible, box, d); err != nil {
 				return fail(err)
 			}
 		}
@@ -297,7 +325,17 @@ func rounded(dst *image.RGBA, visible, box image.Rectangle, rx, ry float32, argb
 	v.Draw(dst, visible, image.NewUniform(ink(argb)), image.Point{})
 }
 
-func (r *Renderer) text(dst *image.RGBA, visible, box image.Rectangle, d render.Draw) error {
+func (r *Renderer) text(ctx context.Context, dst *image.RGBA, visible, box image.Rectangle, d render.Draw) error {
+	if r != nil && r.Shaping != nil {
+		if d.Transform[0] != d.Transform[4] {
+			return ErrUnsupported
+		}
+		p, err := r.Shaping.Layout(ctx, d, box.Dx(), box.Dy(), d.Transform[0])
+		if err != nil {
+			return err
+		}
+		return p.Paint(ctx, dst.SubImage(visible).(*image.RGBA), box.Min)
+	}
 	if r == nil || r.Fonts == nil {
 		return errors.New("font catalog required")
 	}

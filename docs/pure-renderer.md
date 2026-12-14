@@ -17,10 +17,10 @@ frames. The renderer never installs fonts. It validates the whole frame and
 its own drawing allowlist before rasterization. It returns no PNG if an
 unsupported visible feature, invalid resource or cancellation is detected.
 Normal-opacity groups and rectangular clips are supported; unsupported
-effects, masks, gradients, rotations of non-path shapes, rich text,
+effects, masks, gradients, rotations of non-path shapes,
 non-normal blend modes and tile sampling must use native or be reported
 explicitly. Basic text uses the existing pure-Go wrap policy without silently
-shrinking the source font. Professional shaping is not supported.
+shrinking the source font. Advanced shaping is opt-in as described below.
 
 ```sh
 gofig render --backend raster --input sample.fig --id 1:2 \
@@ -41,7 +41,8 @@ The first update contains a complete PNG; later updates contain replacement
 tile rectangles, or a full fallback when the draw set is unsupported.
 Apply all returned patches with source replacement, not source-over.
 Call Reset after a lost patch. The fast path admits flat integer rectangles,
-axis-aligned bitmaps and static-face text only. See the
+axis-aligned bitmaps, static-face text, rectangular clips and isolated normal
+opacity groups. Other drawing (including shaped text) falls back to full rendering. See the
 [benchmark and pixel verification](performance/direct-projection-and-tiles.md).
 
 
@@ -59,4 +60,29 @@ the source; fractional scenes use full-render fallback in TileSession.
 Static font weight/slant selection resolves real installed faces using font
 metadata, then the nearest available face. Layout, measurement and drawing
 use the same selection. The layout result reports missing requested styles;
-font variation and professional shaping remain outside the software subset.
+font variation and advanced shaping require the explicit shaping catalog.
+
+## Opt-in OpenType shaping
+
+The `render/textshape` catalog opens explicitly supplied OpenType font files.
+The Go HarfBuzz implementation shapes grapheme-aware script and bidi runs,
+applies font features and bounded variation axes, wraps lines, and produces
+positioned outlines. The same paragraph supplies measurement and raster
+painting. It supports multiple styled spans, common horizontal/vertical
+alignment and explicit line/letter/paragraph spacing in the admitted subset.
+Unsupported decorations, truncation, paragraph indentation, named PostScript
+selection, missing glyphs and color-only glyph rendering are not silently
+approximated.
+
+```go
+catalog, err := textshape.Open("/path/to/InterVariable.ttf")
+if err != nil { return err }
+backend := &raster.Renderer{Shaping: catalog}
+png, err := backend.PNG(ctx, frame)
+```
+
+CLI: add `--shape-text --font /absolute/path/font.ttf` to
+`gofig render --backend raster`. No default font installation or backend
+switch occurs. Raster's existing default text path is unchanged. Shaped
+text currently uses full-frame updates rather than tile reuse. This subset
+has not established pixel parity with Skia's complex typography.
