@@ -7,8 +7,8 @@ compatibility-backed input. Use `--projection fig` to select the previous
 projection explicitly. `--projection direct` rejects source-backed input.
 
 The direct model currently supports translated PAGE, FRAME, GROUP,
-RECTANGLE, ELLIPSE, TEXT and original bitmap fills. Unknown extensions
-(other than source-identity metadata and the typed appearance extension), unsupported font style names and
+RECTANGLE, ELLIPSE, TEXT, closed-region VECTOR and original bitmap fills. Unknown extensions
+(other than source-identity metadata and documented typed native extensions), unsupported font style names and
 group fills are rejected rather than guessed. Skia is still the default
 PNG renderer. Pure Go has a more limited draw subset.
 
@@ -54,6 +54,13 @@ groups. SVG groups use clip paths; HTML uses positioned isolated groups
 with CSS clipping; PDF uses isolated transparency Form XObjects and
 balanced clipping operators. Group opacity applies to the composited
 group, not separately to its children.
+
+The supported independent vector and paint declarations emit real paths,
+linear/radial gradients, multiple ordered fills and solid rectangular border
+outlines. SVG uses native gradient definitions; HTML embeds inline SVG for
+these advanced shapes. PDF uses axial/radial shadings and luminosity masks
+for varying stop alpha, retaining even-odd and nonzero fills. None requires
+a flattened image for these paths.
 
 All three are bounded, read-only visual exports. They refuse source-backed
 documents and unsupported text rather than flattening unknown semantics.

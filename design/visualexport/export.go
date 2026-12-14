@@ -202,9 +202,22 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 			return fmt.Errorf("%w: advanced typography requires shaped PNG or editable FIG export", ErrUnsupported)
 		}
 		switch draw.Op {
-		case render.Rectangle, render.Ellipse, render.Image, render.Text, render.BeginOpacityGroup, render.BeginClip, render.EndGroup:
+		case render.Rectangle, render.Ellipse, render.Image, render.Text, render.Path, render.BeginOpacityGroup, render.BeginClip, render.EndGroup:
 		default:
 			return fmt.Errorf("%w: unsupported drawing operation", ErrUnsupported)
+		}
+		if draw.Gradient != nil {
+			if draw.Op != render.Rectangle && draw.Op != render.Ellipse && draw.Op != render.Path || draw.StrokeWidth != 0 || draw.Gradient.Kind != render.GradientLinear && draw.Gradient.Kind != render.GradientRadial {
+				return ErrUnsupported
+			}
+			if _, e := render.GradientToWorld(draw); e != nil {
+				return e
+			}
+		}
+		if draw.StrokeWidth != 0 {
+			if _, e := render.RectStrokeOutline(draw); e != nil {
+				return ErrUnsupported
+			}
 		}
 		if draw.Op != render.Rectangle && draw.Radius != 0 || draw.ImageFit == render.ImageTile {
 			return fmt.Errorf("%w: unsupported appearance export", ErrUnsupported)
@@ -222,6 +235,7 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 		b.add("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>GoFig export</title></head>\n")
 		b.f("<body style=\"margin:0\"><main style=\"position:relative;overflow:hidden;width:%dpx;height:%dpx;background:%s\">\n", width, height, cssColor(s.Frame.BackgroundARGB))
 	}
+	layerIDs := map[string]bool{}
 	for i, op := range s.Frame.Draws {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -272,9 +286,31 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 		}
 		id := escape(layer.ID)
 		name := escape(layer.Name)
-		tag := fmt.Sprintf("id=\"n-%s\" data-name=\"%s\"", id, name)
+		svgID := id
+		if layerIDs[layer.ID] {
+			svgID = fmt.Sprintf("%s-d%d", id, i)
+		}
+		layerIDs[layer.ID] = true
+		tag := fmt.Sprintf("id=\"n-%s\" data-node-id=\"%s\" data-name=\"%s\"", svgID, id, name)
 		if f == SVG {
 			b.f("<g %s>\n<title>%s</title>\n", tag, name)
+		}
+		if op.Op == render.Path || op.Gradient != nil || op.StrokeWidth != 0 {
+			if f == HTML {
+				b.f("<svg %s xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 %d %d\" style=\"position:absolute;inset:0;width:100%%;height:100%%;overflow:visible;\">\n", tag, width, height)
+			}
+			if e := writeSVGPaint(ctx, &b, op, g, i); e != nil {
+				return e
+			}
+			if f == SVG {
+				b.add("</g>\n")
+			} else {
+				b.add("</svg>\n")
+			}
+			if b.err != nil {
+				return b.err
+			}
+			continue
 		}
 		switch op.Op {
 		case render.Rectangle, render.Ellipse:

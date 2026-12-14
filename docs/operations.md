@@ -58,3 +58,14 @@ accepted by native `add`. FIG and source-backed native editing retain their
 existing supported scope. Batch validation checks resulting references,
 layout, overrides and text ranges before commit. See
 [native resources](native-resources.md) and the embedded schema.
+
+## Vector and paint editing
+
+Independent native `add` accepts `vector` for a VECTOR record and
+`paints` for advanced fill/stroke declarations. `set-vector` and
+`set-paints` replace the corresponding complete declarations atomically.
+A nonempty advanced fill list replaces the legacy solid fill; `add`
+rejects supplying both. Stroke-only edits preserve the legacy solid fill.
+`set-fill` clears the advanced fill list and keeps any supported stroke.
+Clear advanced paints before replacing a bitmap. FIG and source-backed
+native batches reject these independent-model operations.

@@ -206,3 +206,18 @@ func createdRegionPaths(ctx context.Context, network *VectorNetwork) ([]Geometry
 	}
 	return closed.RegionPaths(ctx)
 }
+
+// AuthoredVectorGeometry validates a literal editable vector network and
+// returns its encoded network and canonical region geometry. This is the
+// same representation used by AddLayer for new VECTOR records.
+func AuthoredVectorGeometry(ctx context.Context, network *VectorNetwork) ([]byte, []GeometryPath, error) {
+	if network == nil {
+		return nil, nil, errors.New("vector network required")
+	}
+	raw, err := encodeCreatedNetwork(ctx, network)
+	if err != nil {
+		return nil, nil, err
+	}
+	paths, err := createdRegionPaths(ctx, network)
+	return raw, paths, err
+}

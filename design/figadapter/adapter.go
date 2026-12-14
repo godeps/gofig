@@ -11,6 +11,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"strings"
 
@@ -84,7 +85,7 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				return e
 			}
 			for key := range n.Extensions {
-				if key != "figOrigin" && key != design.AppearanceExtension && key != design.LayoutExtension && key != design.TypographyExtension {
+				if key != "figOrigin" && key != design.AppearanceExtension && key != design.LayoutExtension && key != design.TypographyExtension && key != design.PaintExtension && key != design.VectorExtension {
 					report.add(n.ID, "extensions."+key, "not mapped to FIG")
 				}
 			}
@@ -94,6 +95,26 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 			}
 			if n.Image != "" {
 				spec.Image, _ = source.Asset(n.Image)
+			}
+			if n.Type == "VECTOR" {
+				v, e := n.Vector()
+				if e != nil {
+					return e
+				}
+				spec.Vector = v.CodecNetwork(n.Width, n.Height)
+			}
+			if n.Extensions[design.PaintExtension] != nil {
+				style, e := n.PaintStyle()
+				if e != nil {
+					return e
+				}
+				for _, p := range style.Fills {
+					spec.Visual.Fills = append(spec.Visual.Fills, p.CodecPaint())
+				}
+				if st := style.Stroke; st != nil {
+					spec.Visual.Stroke = &codec.LayerStroke{Weight: st.Width, Align: st.Align, Join: "MITER"}
+					spec.Visual.Strokes = []codec.LayerPaint{(design.Paint{Kind: "SOLID", Color: &st.Color}).CodecPaint()}
+				}
 			}
 			layout, e := n.NativeLayout()
 			if e != nil {
@@ -340,30 +361,34 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 			return checkRecord(f, raw, map[string]bool{"characters": true})
 		case "fontName":
 			return checkRecord(f, raw, map[string]bool{"family": true, "style": true, "postscript": true})
-		case "fillPaints":
+		case "vectorData", "fillGeometry":
+			if n.Kind != "VECTOR" {
+				report.add(id.String(), f.Name, "unmapped shape outline")
+			}
+			return nil
+		case "strokeWeight", "strokeAlign", "strokeJoin", "strokeCap":
+			strokes, e := source.Strokes(ctx, id)
+			if e != nil {
+				return e
+			}
+			if (n.Kind != "FRAME" && n.Kind != "RECTANGLE") || len(strokes) == 0 {
+				report.add(id.String(), f.Name, "unsupported or unpainted stroke geometry")
+			}
+			return nil
+		case "fillPaints", "strokePaints":
 			return f.VisitRecords(ctx, raw, func(def *kiwi.Definition, data []byte) error {
-				return def.Visit(ctx, data, func(sub *kiwi.Field, b []byte) error {
-					switch sub.Name {
-					case "type", "opacity", "visible", "imageScaleMode", "originalImageWidth", "originalImageHeight":
-					case "transform":
-						paints, e := source.Fills(ctx, id)
-						if e != nil {
-							return e
-						}
-						if len(paints) == 1 && paints[0].Kind == "IMAGE" && paints[0].ImageMode == "CROP" && paints[0].ImageTransform != nil {
-							return checkRecord(sub, b, map[string]bool{"m00": true, "m01": true, "m02": true, "m10": true, "m11": true, "m12": true})
-						}
-						report.add(id.String(), "fillPaints.transform", "unmapped paint transform")
-					case "color":
-						return checkRecord(sub, b, map[string]bool{"r": true, "g": true, "b": true, "a": true})
-					case "image":
-						return checkRecord(sub, b, map[string]bool{"hash": true})
-					default:
-						report.add(id.String(), "fillPaints."+sub.Name, "unmapped paint field")
+				if e := literalPaintFields(ctx, def, data, f.Name == "strokePaints"); e != nil {
+					if ctx.Err() != nil {
+						return ctx.Err()
 					}
-					return nil
-				})
+					if errors.Is(e, kiwi.ErrLimit) || errors.Is(e, io.ErrUnexpectedEOF) {
+						return e
+					}
+					report.add(id.String(), f.Name, e.Error())
+				}
+				return nil
 			})
+
 		default:
 			report.add(id.String(), f.Name, "unmapped FIG field")
 		}
@@ -467,9 +492,7 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 	if inv.Records != inv.Nodes {
 		report.add("", "sourceRecords", "non-live source records not retained")
 	}
-	if inv.Blobs > 0 {
-		report.add("", "blobs", "opaque/vector source blobs not retained")
-	}
+	usedBlobs := map[uint32]bool{}
 	if inv.ExtraChunks > 0 {
 		report.add("", "extraChunks", "extra canvas chunks not retained")
 	}
@@ -512,7 +535,7 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			}
 		}
 		switch kind {
-		case "PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT":
+		case "PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT", "VECTOR":
 		default:
 			report.add(id.String(), "type", "unsupported node/subtree: "+kind)
 			return nil
@@ -578,6 +601,23 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			if layoutErr != nil {
 				report.add(id.String(), "layout", layoutErr.Error())
 			}
+			if kind == "VECTOR" {
+				used, e := importNativeVector(ctx, source, n, &target)
+				if e != nil {
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					if errors.Is(e, kiwi.ErrLimit) || errors.Is(e, io.ErrUnexpectedEOF) {
+						return e
+					}
+					report.add(id.String(), "vector", e.Error())
+					delete(report.IDMapping, id.String())
+					return nil
+				}
+				for _, index := range used {
+					usedBlobs[index] = true
+				}
+			}
 			if kind == "TEXT" {
 				target.Text, target.Font, target.FontStyle, target.FontSize = n.Text, n.FontFamily, n.FontStyle, n.FontSize
 				if n.FontPostScript != "" {
@@ -597,6 +637,24 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			strokes, e := source.Strokes(ctx, id)
 			if e != nil {
 				return e
+			}
+			if kind == "FRAME" || kind == "RECTANGLE" || kind == "ELLIPSE" || kind == "VECTOR" {
+				bitmap := len(fills) == 1 && fills[0].Kind == "IMAGE"
+				if !bitmap {
+					if e := importNativePaints(ctx, source, n, &target, fills, strokes); e != nil {
+						if ctx.Err() != nil {
+							return ctx.Err()
+						}
+						if errors.Is(e, kiwi.ErrLimit) || errors.Is(e, io.ErrUnexpectedEOF) {
+							return e
+						}
+						report.add(id.String(), "paints", e.Error())
+						// In explicitly lossy mode keep a valid unpainted
+						// vector/shape rather than an invalid declaration.
+						target.Fill = nil
+					}
+					goto appearanceDone
+				}
 			}
 			if len(strokes) > 0 {
 				report.add(id.String(), "strokes", "strokes not mapped")
@@ -666,6 +724,9 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 		if e = walk(id, "", int64(i)); e != nil {
 			return nil, report, e
 		}
+	}
+	if len(usedBlobs) != inv.Blobs {
+		report.add("", "blobs", "unreferenced or unsupported source blobs not retained")
 	}
 	if len(report.IDMapping)+1 != inv.Nodes {
 		report.add("", "nodeCoverage", "source records not represented in the native tree")

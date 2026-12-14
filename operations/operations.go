@@ -24,7 +24,7 @@ func Schema() []byte { return slices.Clone(schema) }
 
 // Names lists the supported version 1 operations in stable order.
 func Names() []string {
-	return []string{"add", "rename", "set-text", "resize", "set-position", "set-fill", "set-typography", "reparent", "delete", "replace-image", "set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format", "set-variable-modes"}
+	return []string{"add", "rename", "set-text", "resize", "set-position", "set-fill", "set-typography", "reparent", "delete", "replace-image", "set-appearance", "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format", "set-variable-modes", "set-paints", "set-vector"}
 }
 
 const MaxOps = 10000
@@ -220,6 +220,8 @@ type Operation struct {
 	Bindings      *design.Bindings      `json:"bindings,omitempty"`
 	Component     *design.Component     `json:"component,omitempty"`
 	Typography    *design.Typography    `json:"typography,omitempty"`
+	Paints        *design.PaintStyle    `json:"paints,omitempty"`
+	Vector        *design.Vector        `json:"vector,omitempty"`
 }
 type Batch struct {
 	SchemaVersion    int         `json:"schemaVersion"`
@@ -263,7 +265,7 @@ func str(p *string) string {
 	return ""
 }
 func executeOperation(ctx context.Context, d figEditor, o Operation, refs map[string]fig.ID, opts Options) (fig.ID, error) {
-	if o.Appearance != nil || o.Op == "set-appearance" || o.Layout != nil || o.Variables != nil || o.VariableModes != nil || o.Bindings != nil || o.Component != nil || o.Typography != nil || o.Op == "set-text-format" || o.Op == "set-layout" || o.Op == "set-variables" || o.Op == "set-variable-modes" || o.Op == "set-bindings" || o.Op == "set-component" {
+	if o.Paints != nil || o.Vector != nil || o.Op == "set-paints" || o.Op == "set-vector" || o.Appearance != nil || o.Op == "set-appearance" || o.Layout != nil || o.Variables != nil || o.VariableModes != nil || o.Bindings != nil || o.Component != nil || o.Typography != nil || o.Op == "set-text-format" || o.Op == "set-layout" || o.Op == "set-variables" || o.Op == "set-variable-modes" || o.Op == "set-bindings" || o.Op == "set-component" {
 		return fig.ID{}, fmt.Errorf("%w: native resources require independent native document", ErrUnsupported)
 	}
 	if o.Op == "add" {
@@ -445,6 +447,21 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 				return "", e
 			}
 		}
+		if o.Paints != nil || o.Vector != nil {
+			if d.HasCompatibility() {
+				return "", fmt.Errorf("%w: independent vector and paint authoring requires native data", ErrUnsupported)
+			}
+			if o.Vector != nil {
+				if e := n.SetVector(*o.Vector); e != nil {
+					return "", e
+				}
+			}
+			if o.Paints != nil {
+				if e := n.SetPaintStyle(*o.Paints); e != nil {
+					return "", e
+				}
+			}
+		}
 		if o.Appearance != nil {
 			if d.HasCompatibility() {
 				return "", fmt.Errorf("%w: appearance requires independent native document", ErrUnsupported)
@@ -530,11 +547,39 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 		if e != nil {
 			return id, e
 		}
+		if n.Extensions[design.PaintExtension] != nil {
+			p, err := n.PaintStyle()
+			if err != nil {
+				return id, err
+			}
+			p.Fills = nil
+			if err = n.SetPaintStyle(p); err != nil {
+				return id, err
+			}
+		}
 		n.Fill = &design.Color{R: o.Color.R, G: o.Color.G, B: o.Color.B, A: o.Color.A}
 		n.Image = ""
 		appearance.ImageMode = ""
 		appearance.Crop = nil
 		if e := n.SetAppearance(appearance); e != nil {
+			return id, e
+		}
+	case "set-paints", "set-vector":
+		if d.HasCompatibility() {
+			return id, fmt.Errorf("%w: independent vector and paint authoring requires native data", ErrUnsupported)
+		}
+		if o.Op == "set-paints" {
+			if o.Paints == nil {
+				return id, errors.New("paints required")
+			}
+			e = n.SetPaintStyle(*o.Paints)
+		} else {
+			if o.Vector == nil {
+				return id, errors.New("vector required")
+			}
+			e = n.SetVector(*o.Vector)
+		}
+		if e != nil {
 			return id, e
 		}
 	case "set-layout", "set-variables", "set-bindings", "set-component", "set-text-format", "set-variable-modes":
@@ -587,6 +632,9 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 		}
 		return id, d.SetAppearance(id, *o.Appearance)
 	case "replace-image":
+		if n.Extensions[design.PaintExtension] != nil {
+			return id, fmt.Errorf("%w: clear advanced paint style before replacing image", ErrUnsupported)
+		}
 		if o.Image == "" || n.Type != "RECTANGLE" {
 			return id, errors.New("replace-image requires rectangle and image")
 		}
@@ -619,18 +667,18 @@ func nativeOp(ctx context.Context, d *design.Document, o Operation, refs map[str
 }
 func Validate(o Operation) error {
 	allowed := map[string][]string{
-		"add":    {"ref", "parent", "type", "name", "text", "x", "y", "width", "height", "color", "font", "fontStyle", "fontSize", "image", "appearance", "layout", "variables", "variableModes", "bindings", "component", "typography"},
+		"add":    {"ref", "parent", "type", "name", "text", "x", "y", "width", "height", "color", "font", "fontStyle", "fontSize", "image", "appearance", "layout", "variables", "variableModes", "bindings", "component", "typography", "paints", "vector"},
 		"rename": {"id", "name"}, "set-text": {"id", "text"}, "resize": {"id", "width", "height"},
 		"set-position": {"id", "x", "y"}, "set-fill": {"id", "color"}, "replace-image": {"id", "image"},
 		"set-typography": {"id", "fontSize", "fontWeight"}, "reparent": {"id", "parent"}, "delete": {"id"},
 		"set-appearance": {"id", "appearance"},
-		"set-layout":     {"id", "layout"}, "set-variables": {"id", "variables"}, "set-variable-modes": {"id", "variableModes"}, "set-bindings": {"id", "bindings"}, "set-component": {"id", "component"}, "set-text-format": {"id", "typography"},
+		"set-layout":     {"id", "layout"}, "set-variables": {"id", "variables"}, "set-variable-modes": {"id", "variableModes"}, "set-bindings": {"id", "bindings"}, "set-component": {"id", "component"}, "set-text-format": {"id", "typography"}, "set-paints": {"id", "paints"}, "set-vector": {"id", "vector"},
 	}
 	fields, ok := allowed[o.Op]
 	if !ok {
 		return fmt.Errorf("unknown operation %q", o.Op)
 	}
-	present := map[string]bool{"id": o.ID != "", "ref": o.Ref != "", "parent": o.Parent != "", "type": o.Kind != "", "name": o.Name != nil, "text": o.Text != nil, "x": o.X != nil, "y": o.Y != nil, "width": o.Width != nil, "height": o.Height != nil, "color": o.Color != nil, "font": o.Font != "", "fontStyle": o.FontStyle != "", "fontSize": o.FontSize != nil, "fontWeight": o.FontWeight != nil, "image": o.Image != "", "appearance": o.Appearance != nil, "layout": o.Layout != nil, "variables": o.Variables != nil, "variableModes": o.VariableModes != nil, "bindings": o.Bindings != nil, "component": o.Component != nil, "typography": o.Typography != nil}
+	present := map[string]bool{"id": o.ID != "", "ref": o.Ref != "", "parent": o.Parent != "", "type": o.Kind != "", "name": o.Name != nil, "text": o.Text != nil, "x": o.X != nil, "y": o.Y != nil, "width": o.Width != nil, "height": o.Height != nil, "color": o.Color != nil, "font": o.Font != "", "fontStyle": o.FontStyle != "", "fontSize": o.FontSize != nil, "fontWeight": o.FontWeight != nil, "image": o.Image != "", "appearance": o.Appearance != nil, "layout": o.Layout != nil, "variables": o.Variables != nil, "variableModes": o.VariableModes != nil, "bindings": o.Bindings != nil, "component": o.Component != nil, "typography": o.Typography != nil, "paints": o.Paints != nil, "vector": o.Vector != nil}
 	for name, yes := range present {
 		if yes && !slices.Contains(fields, name) {
 			return fmt.Errorf("field %s is not allowed for %s", name, o.Op)
@@ -643,6 +691,9 @@ func Validate(o Operation) error {
 		if o.Kind != "TEXT" && (o.Text != nil || o.Font != "" || o.FontStyle != "" || o.FontSize != nil) {
 			return errors.New("text attributes require TEXT")
 		}
+		if o.Color != nil && o.Paints != nil && len(o.Paints.Fills) != 0 {
+			return errors.New("color and advanced fills cannot be supplied together")
+		}
 		if o.Image != "" && (o.Kind != "RECTANGLE" || o.Color != nil) {
 			return errors.New("image requires a rectangle without solid fill")
 		}
@@ -651,7 +702,7 @@ func Validate(o Operation) error {
 	if o.ID == "" {
 		return errors.New("operation requires id")
 	}
-	for op, field := range map[string]string{"set-appearance": "appearance", "set-layout": "layout", "set-variables": "variables", "set-variable-modes": "variableModes", "set-bindings": "bindings", "set-component": "component", "set-text-format": "typography"} {
+	for op, field := range map[string]string{"set-appearance": "appearance", "set-layout": "layout", "set-variables": "variables", "set-variable-modes": "variableModes", "set-bindings": "bindings", "set-component": "component", "set-text-format": "typography", "set-paints": "paints", "set-vector": "vector"} {
 		if o.Op == op && !present[field] {
 			return fmt.Errorf("%s required", field)
 		}

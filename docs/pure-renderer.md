@@ -17,9 +17,10 @@ frames. The renderer never installs fonts. It validates the whole frame and
 its own drawing allowlist before rasterization. It returns no PNG if an
 unsupported visible feature, invalid resource or cancellation is detected.
 Normal-opacity groups and rectangular clips are supported; unsupported
-effects, masks, gradients, rotations of non-path shapes,
+effects, masks, angular/diamond gradients, rotations of non-path shapes,
 non-normal blend modes and tile sampling must use native or be reported
-explicitly. Basic text uses the existing pure-Go wrap policy without silently
+explicitly. Linear/radial gradients, nonzero vector paths and uniform solid
+rectangular borders are supported within the bounded paint subset. Basic text uses the existing pure-Go wrap policy without silently
 shrinking the source font. Advanced shaping is opt-in as described below.
 
 ```sh
@@ -40,9 +41,11 @@ cache. The CLI's default remains native; callers must opt into this subset.
 The first update contains a complete PNG; later updates contain replacement
 tile rectangles, or a full fallback when the draw set is unsupported.
 Apply all returned patches with source replacement, not source-over.
-Call Reset after a lost patch. The fast path admits flat integer rectangles,
+Call Reset after a lost patch. The fast path admits flat integer rectangles (including linear/radial gradients),
 axis-aligned bitmaps, static-face and supported shaped text, rectangular
-clips and isolated normal-opacity groups. Unsupported drawing falls back
+clips and isolated normal-opacity groups. Gradient keys cover all stops and
+the matrix; integer tile offsets preserve layer-local sampling. Rounded shapes,
+vector paths and strokes retain full fallback. Unsupported drawing falls back
 to full rendering. See the
 [benchmark and pixel verification](performance/direct-projection-and-tiles.md).
 

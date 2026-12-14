@@ -133,7 +133,10 @@ func bindingKind(n Node, field string) string {
 	switch field {
 	case "fill":
 		if n.Type != "PAGE" && n.Type != "GROUP" && n.Type != "FIG_RECORD" && n.Image == "" {
-			return "color"
+			style, err := n.PaintStyle()
+			if err == nil && len(style.Fills) == 0 {
+				return "color"
+			}
 		}
 	case "width", "height":
 		if n.Type != "PAGE" && n.Type != "FIG_RECORD" {
@@ -200,7 +203,7 @@ func validateComponent(n Node, c Component) error {
 		if len(c.Variants) != 0 || c.Variant != "" && !tokenName(c.Variant) {
 			return errors.New("invalid instance variant selection")
 		}
-		if !validID(c.Source) || n.Fill != nil || n.Image != "" || n.Width != 0 || n.Height != 0 || len(n.Extensions[BindingsExtension]) != 0 || len(n.Extensions[AppearanceExtension]) != 0 {
+		if !validID(c.Source) || n.Fill != nil || n.Image != "" || n.Width != 0 || n.Height != 0 || len(n.Extensions[BindingsExtension]) != 0 || len(n.Extensions[AppearanceExtension]) != 0 || len(n.Extensions[PaintExtension]) != 0 {
 			return errors.New("instance frame must inherit source dimensions and appearance")
 		}
 		l, err := n.NativeLayout()
@@ -442,6 +445,14 @@ func (d *Document) resolveNative(ctx context.Context) (*NativeView, error) {
 	g, err := v.doc.ResolveLayout(ctx)
 	if err != nil {
 		return nil, err
+	}
+	for id := range g {
+		n := v.doc.nodes[id]
+		if n.Type == "VECTOR" {
+			if _, err := WithLayout(n, g).Vector(); err != nil {
+				return nil, err
+			}
+		}
 	}
 	v.geometry = g
 	return v, ctx.Err()

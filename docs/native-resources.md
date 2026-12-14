@@ -102,3 +102,32 @@ an explicit shaping catalog; see [visual export](visual-export.md).
 
 The [node schema](gofig-node.schema.json) defines extension shapes. Graph,
 reference, range and renderer validation also take place in the Go engine.
+
+## Editable vector networks and advanced paints
+
+The independent model supports `VECTOR` records with the
+`gofig.vector/v1` extension: a positive reference width/height, up to 2048
+vertices and edges, closed connected loops (up to 64), relative cubic
+handles, and an explicit NONZERO or EVENODD winding rule. Node resize scales
+the network from its reference dimensions. All edges and vertices must be
+used. Open networks, per-region/per-vertex overrides and arbitrary source
+networks are not admitted independently. Source-backed documents preserve
+the original records instead.
+
+`gofig.paints/v1` stores up to 16 ordered literal fills, each with separate
+visibility and optional opacity. The supported paint kinds are SOLID, LINEAR
+and RADIAL. Gradient stops have strictly increasing normalized positions,
+and the nonsingular 2x3 transform maps the normalized layer to gradient
+coordinates. Uniform solid miter strokes on rectangles and frames support
+inside, center and outside alignment. Stroke width, color and alignment
+remain editable. Image/advanced paint combinations, angular/diamond
+gradients, dashed and vector strokes, independent stroke widths and
+effects are outside this authored subset.
+
+Strict FIG import validates the canonical vector network and its derived
+outline against the referenced source blobs. Unmapped network geometry
+and paint declarations are reported; arbitrary source-backed editing is
+not implied. The renderer consumes the same canonical paths. Raster admits
+nonzero paths and the documented stroke/gradient subset; Skia and visual
+exports admit even-odd paths as well. This is not a claim of pixel parity
+between different rendering backends.
