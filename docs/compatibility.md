@@ -17,3 +17,20 @@ The independently editable native subset now has scoped SVG, static HTML/CSS
 and vector PDF exports, with explicit limitations; this does not establish
 arbitrary FIG visual export or format round-trip fidelity. See
 [visual export](visual-export.md).
+
+## Independent native layout
+
+The native frame model supports horizontal and vertical stacks, fixed/hug
+sizing, admitted leaf grow/stretch, fixed-child wrap and RTL, and explicit
+grids with fixed/flexible/content tracks and spans. Independent layout
+declarations are validated on edit and saved in native archives. The
+supported subset authors real FIG stack and grid records and can be
+strictly imported back, with derived geometry checked. Shared grid
+measurement uses the same placement/sizing algorithm as source FIG.
+
+Arbitrary constraint layout, advanced fill sizing on nested containers,
+unsupported grid alignments, mixed complex paint/effect models and true
+native-to-FIG component/variable authoring equivalence remain outside the
+independent subset. The compatibility-backed route preserves original
+source records rather than silently dropping those features. Official
+editor import/edit/save is a separate, not-yet-verified check.

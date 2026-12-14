@@ -36,12 +36,13 @@ type Schema struct {
 
 // Definition 是 schema 中的一种结构、消息或枚举。
 type Definition struct {
-	name    string
-	kind    byte
-	fields  []Field
-	byID    map[uint32]*Field
-	denseID []*Field
-	byName  map[string]*Field
+	name        string
+	kind        byte
+	fields      []Field
+	byID        map[uint32]*Field
+	denseID     []*Field
+	byName      map[string]*Field
+	floatFields int
 }
 
 // Field 表示消息字段或结构成员。枚举成员也用它保存名称和值。
@@ -99,6 +100,23 @@ func decodeSchema(ctx context.Context, data []byte, indexed bool) (*Schema, erro
 			} else if field.typ < typeUint64 {
 				return nil, fmt.Errorf("Kiwi 字段 %s.%s 使用了未知基础类型", def.name, field.Name)
 			}
+		}
+	}
+	if indexed {
+		for i := range definitions {
+			d := &definitions[i]
+			if d.kind != kindStruct || len(d.fields) == 0 {
+				continue
+			}
+			count := 0
+			for _, f := range d.fields {
+				if f.array || f.typ != typeFloat {
+					count = 0
+					break
+				}
+				count++
+			}
+			d.floatFields = count
 		}
 	}
 	if r.offset != len(data) {

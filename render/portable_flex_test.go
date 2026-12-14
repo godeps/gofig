@@ -26,3 +26,20 @@ func TestPortableFlexFixedHugAndGrow(t *testing.T) {
 		t.Fatal("wrap should reject", err)
 	}
 }
+
+func TestPortableWrapAndRTL(t *testing.T) {
+	f := FlexFrame{Direction: Row, Width: 100, Height: 90, Gap: 5, CrossGap: 6, Padding: [4]float32{2, 4, 3, 6}, Align: "MIN", Wrap: true, RTL: true, HugHeight: true}
+	items := []FlexItem{{Width: 55, Height: 10}, {Width: 35, Height: 20}, {Width: 20, Height: 15}}
+	root, p, err := MeasurePortableFlex(t.Context(), f, items)
+	if err != nil || root.Width != 100 || root.Height != 41 {
+		t.Fatal(root, p, err)
+	}
+	if p[0] != (Layout{X: 41, Y: 2, Width: 55, Height: 10}) || p[1] != (Layout{X: 61, Y: 18, Width: 35, Height: 20}) || p[2] != (Layout{X: 36, Y: 18, Width: 20, Height: 15}) {
+		t.Fatal(p)
+	}
+	items[0].Grow = 1
+	items[0].AutoWidth = true
+	if _, _, err = MeasurePortableFlex(t.Context(), f, items); !errors.Is(err, ErrPortableFlexUnsupported) {
+		t.Fatal("wrapped grow admitted", err)
+	}
+}

@@ -208,27 +208,37 @@ func (d *Document) gridPlacements(
 		}
 		items = append(items, item)
 	}
-	if _, _, err := placeGridItems(ctx, items, cols, rows, false); err != nil {
+	plan, err := measureGridGeometry(ctx, node.Width, node.Height, layout.Padding, hugHeight && !heldHeight, axes, items)
+	if err != nil {
 		return wrap(err)
 	}
+	return plan, nil
+}
+
+// measureGridGeometry is shared by source-backed FIG and independent grids.
+func measureGridGeometry(ctx context.Context, width, initialHeight float32, padding [4]float32, hugHeight bool, axes [2]gridAxis, items []gridItem) (gridPlan, error) {
+	cols, rows := len(axes[0].tracks), len(axes[1].tracks)
+	if _, _, err := placeGridItems(ctx, items, cols, rows, false); err != nil {
+		return gridPlan{}, err
+	}
 	sizeGridTracks(&axes, items)
-	height := node.Height
-	if hugHeight && !heldHeight {
-		total := float64(layout.Padding[0]) + float64(layout.Padding[2]) + float64(axes[1].gap)*float64(rows-1)
+	height := initialHeight
+	if hugHeight {
+		total := float64(padding[0]) + float64(padding[2]) + float64(axes[1].gap)*float64(rows-1)
 		for _, track := range axes[1].tracks {
 			if track.fraction != 0 {
-				return wrap(errors.New("内容高度的网格不支持份额行"))
+				return gridPlan{}, errors.New("内容高度的网格不支持份额行")
 			}
 			total += track.fixed
 		}
 		height = float32(total)
 		if !finite(height) {
-			return wrap(errors.New("网格高度超出范围"))
+			return gridPlan{}, errors.New("网格高度超出范围")
 		}
 	}
-	left, right := layout.Padding[3], layout.Padding[1]
-	top, bottom := layout.Padding[0], layout.Padding[2]
-	columns := axes[0].measure(node.Width, left, right)
+	left, right := padding[3], padding[1]
+	top, bottom := padding[0], padding[2]
+	columns := axes[0].measure(width, left, right)
 	rowBounds := axes[1].measure(height, top, bottom)
 	placements := make([]gridPlacement, 0, len(items))
 	for _, item := range items {
@@ -253,7 +263,7 @@ func (d *Document) gridPlacements(
 			},
 		}
 		if !finite(p.X) || !finite(p.Y) || !finite(p.Width) || !finite(p.Height) {
-			return wrap(fmt.Errorf("子项 %s 的布局坐标超出范围", item.node.ID))
+			return gridPlan{}, fmt.Errorf("子项 %s 的布局坐标超出范围", item.node.ID)
 		}
 		placements = append(placements, p)
 	}

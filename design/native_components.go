@@ -129,7 +129,7 @@ func expandComponents(ctx context.Context, next *Document, authored map[string]N
 		if err != nil {
 			return err
 		}
-		placement.Stack = layout.Stack
+		placement.Stack, placement.Grid = layout.Stack, layout.Grid
 		master.ID, master.Parent, master.Order, master.Name, master.X, master.Y = instance.ID, instance.Parent, instance.Order, instance.Name, instance.X, instance.Y
 		if err = master.SetNativeLayout(placement); err != nil {
 			return err

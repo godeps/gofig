@@ -184,6 +184,9 @@ func (r *cursor) skip(field *Field, depth int) error {
 		_, err := r.take(int(count))
 		return err
 	}
+	if field.typ == typeFloat {
+		return r.skipFloats(int(count))
+	}
 	for range count {
 		if err := r.skipValue(field, depth); err != nil {
 			return err
@@ -233,6 +236,9 @@ func (r *cursor) skipRecord(def *Definition, depth int) error {
 	}
 	r.containers++
 	if def.kind == kindStruct {
+		if def.floatFields > 0 {
+			return r.skipFloats(def.floatFields)
+		}
 		for i := range def.fields {
 			if err := r.skip(&def.fields[i], depth); err != nil {
 				return err

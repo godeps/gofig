@@ -173,3 +173,45 @@ func (r *cursor) count(limit uint32) (uint32, error) {
 func zigzag(value uint32) int32 {
 	return int32(value>>1) ^ -int32(value&1)
 }
+
+// skipFloats validates the exact 1-or-4-byte Kiwi float representation.
+// Retain the cursor's read accounting and periodically check cancellation.
+// The fast path consumes at most 512 values before checking the context;
+// no float contents or source bytes are changed.
+func (r *cursor) skipFloats(count int) error {
+	for count > 0 {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		n := min(count, 512)
+		data := r.data[r.offset:]
+		if len(data) >= 4*n {
+			at := 0
+			reads := uint32(n)
+			for range n {
+				if data[at] == 0 {
+					at++
+				} else {
+					at += 4
+					reads++
+				}
+			}
+			r.offset += at
+			r.reads += reads
+		} else {
+			for range n {
+				first, e := r.byte()
+				if e != nil {
+					return e
+				}
+				if first != 0 {
+					if _, e = r.take(3); e != nil {
+						return e
+					}
+				}
+			}
+		}
+		count -= n
+	}
+	return nil
+}
