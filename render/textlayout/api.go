@@ -89,7 +89,7 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 		return res, ErrInvalid
 	}
 	if spec.MinFontSize == 0 {
-		spec.MinFontSize = 10
+		spec.MinFontSize = min(10, spec.FontSize)
 	}
 	if spec.MinFontSize < 8 || spec.MinFontSize > spec.FontSize || math.IsNaN(spec.MinFontSize) {
 		return res, ErrInvalid
@@ -136,6 +136,9 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 		return out
 	}
 	initial, err := atSize(spec.FontSize)
+	if err != nil && !errors.Is(err, ErrOverflow) {
+		return fill(initial, err), err
+	}
 	if err == nil && (spec.MaxLines == 0 || len(initial.lines) <= spec.MaxLines) {
 		return fill(initial, nil), nil
 	}
@@ -143,6 +146,9 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 		return fill(initial, ErrOverflow), ErrOverflow
 	}
 	best, e := atSize(spec.MinFontSize)
+	if e != nil && !errors.Is(e, ErrOverflow) {
+		return fill(best, e), e
+	}
 	if e != nil || (spec.MaxLines > 0 && len(best.lines) > spec.MaxLines) {
 		return fill(best, ErrOverflow), ErrOverflow
 	}
@@ -150,6 +156,9 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 	for range 9 {
 		mid := (lo + hi) / 2
 		f, err := atSize(mid)
+		if err != nil && !errors.Is(err, ErrOverflow) {
+			return fill(f, err), err
+		}
 		if err != nil || (spec.MaxLines > 0 && len(f.lines) > spec.MaxLines) {
 			hi = mid
 			continue
@@ -187,18 +196,19 @@ func Paint(dst *image.RGBA, catalog *fontfallback.Catalog, spec Constraints, box
 	if dst == nil || catalog == nil || ink == nil || !fit.Fits || fit.BoxWidth != box.Dx() || fit.BoxHeight != box.Dy() {
 		return ErrInvalid
 	}
+	origin := box.Min
 	box = box.Intersect(dst.Bounds())
 	if box.Empty() {
-		return ErrInvalid
+		return nil
 	}
 	sub := dst.SubImage(box).(*image.RGBA)
-	base := box.Min.Y + int(math.Ceil(fit.FontSize*1.12))
+	base := origin.Y + int(math.Ceil(fit.FontSize*1.12))
 	advance := int(math.Ceil(fit.FontSize * 1.23))
 	for i, line := range fit.Lines {
 		if line == "" {
 			continue
 		}
-		if err := catalog.DrawLine(sub, line, fixed.P(box.Min.X, base+i*advance),
+		if err := catalog.DrawLine(sub, line, fixed.P(origin.X, base+i*advance),
 			fit.FontSize, ink, spec.FontFamily); err != nil {
 			return err
 		}

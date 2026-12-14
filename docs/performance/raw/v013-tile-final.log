@@ -1,0 +1,16 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/render/pure
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkPureFullRaster-4   	       8	  43888950 ns/op	 5448356 B/op	   10032 allocs/op
+BenchmarkPureFullRaster-4   	       8	  44867967 ns/op	 5449023 B/op	   10032 allocs/op
+BenchmarkPureFullRaster-4   	       8	  46726881 ns/op	 5448356 B/op	   10032 allocs/op
+BenchmarkPureFullRaster-4   	       7	  54675321 ns/op	 5448357 B/op	   10032 allocs/op
+BenchmarkPureFullRaster-4   	       8	  49327501 ns/op	 5448358 B/op	   10032 allocs/op
+BenchmarkPureTileRaster-4   	      43	  14433650 ns/op	 2268187 B/op	     225 allocs/op
+BenchmarkPureTileRaster-4   	      37	  14019469 ns/op	 2268184 B/op	     225 allocs/op
+BenchmarkPureTileRaster-4   	      42	  13806393 ns/op	 2268186 B/op	     225 allocs/op
+BenchmarkPureTileRaster-4   	      36	  10898156 ns/op	 2268182 B/op	     225 allocs/op
+BenchmarkPureTileRaster-4   	      43	  14675374 ns/op	 2268186 B/op	     225 allocs/op
+PASS
+ok  	github.com/godeps/gofig/render/pure	6.932s

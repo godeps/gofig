@@ -126,3 +126,30 @@ func TestMeasureMatchesCanvasBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphemeAndCJKWrapBoundaries(t *testing.T) {
+	// Synthetic measurement isolates line breaking from installed font
+	// availability and verifies emergency cuts are whole graphemes.
+	measure := func(s string) (int, error) { return len([]rune(s)) * 5, nil }
+	for _, tc := range []struct {
+		source string
+		width  int
+		want   []string
+	}{
+		{"a\u0301b\u0301", 10, []string{"a\u0301", "b\u0301"}},
+		{"🇨🇳🇺🇸", 10, []string{"🇨🇳", "🇺🇸"}},
+		{"你好，世界", 10, []string{"你", "好，", "世界"}},
+		{"（测试）", 10, []string{"（测", "试）"}},
+	} {
+		lines, err := wrapParagraph(tc.source, tc.width, measure, false, nil)
+		if err != nil || strings.Join(lines, "|") != strings.Join(tc.want, "|") {
+			t.Fatalf("%q: %v %v", tc.source, lines, err)
+		}
+	}
+	if _, err := wrapParagraph("a\u0301", 5, measure, false, nil); !errors.Is(err, ErrOverflow) {
+		t.Fatal("split a grapheme", err)
+	}
+	if _, err := wrapParagraph("你好", 5, measure, false, []string{"你好"}); !errors.Is(err, ErrOverflow) {
+		t.Fatal("split protected phrase", err)
+	}
+}

@@ -1,0 +1,356 @@
+package visualexport
+
+import (
+	"bytes"
+	"compress/zlib"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"image"
+	imgcolor "image/color"
+	"io"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/godeps/gofig/design/scene"
+	"github.com/godeps/gofig/render"
+	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
+)
+
+// A small bounded PDF writer for the independent native visual subset.
+// There are no executable actions, links, attachments or embedded fonts.
+// Shapes and glyph outlines are vector paths; bitmap fills use image XObjects.
+type pdfFile struct {
+	objects [][]byte
+	bytes   int
+}
+
+func (p *pdfFile) reserve() int { p.objects = append(p.objects, nil); return len(p.objects) }
+func (p *pdfFile) set(id int, b []byte) error {
+	if id < 1 || id > len(p.objects) || p.objects[id-1] != nil {
+		return errors.New("invalid PDF object")
+	}
+	if len(b) > maxOutput-p.bytes {
+		return errors.New("PDF output byte budget exceeded")
+	}
+	p.objects[id-1] = b
+	p.bytes += len(b)
+	return nil
+}
+func (p *pdfFile) add(b []byte) (int, error) { id := p.reserve(); return id, p.set(id, b) }
+func stream(dict string, data []byte) []byte {
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "<< %s /Length %d >>\nstream\n", dict, len(data))
+	b.Write(data)
+	b.WriteString("\nendstream")
+	return b.Bytes()
+}
+func (p *pdfFile) write(ctx context.Context, w io.Writer) error {
+	var b builder
+	b.add("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+	offsets := []int{0}
+	for i, obj := range p.objects {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if obj == nil {
+			return errors.New("unfilled PDF object")
+		}
+		offsets = append(offsets, b.b.Len())
+		b.f("%d 0 obj\n", i+1)
+		b.add(string(obj))
+		b.add("\nendobj\n")
+	}
+	xref := b.b.Len()
+	b.f("xref\n0 %d\n0000000000 65535 f \n", len(offsets))
+	for _, offset := range offsets[1:] {
+		b.f("%010d 00000 n \n", offset)
+	}
+	b.f("trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offsets), xref)
+	if b.err != nil {
+		return b.err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	n, err := w.Write(b.b.Bytes())
+	if err == nil && n != b.b.Len() {
+		err = io.ErrShortWrite
+	}
+	return err
+}
+func pdfNum(v float64) string {
+	if math.Abs(v) < .0000005 {
+		return "0"
+	}
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.6f", v), "0"), ".")
+}
+func pdfRect(b *builder, g geometry) {
+	b.f("%s %s %s %s re\n", pdfNum(g.x), pdfNum(g.y), pdfNum(g.w), pdfNum(g.h))
+}
+func pdfEllipse(b *builder, g geometry) {
+	x, y := g.x+g.w/2, g.y+g.h/2
+	rx, ry := g.w/2, g.h/2
+	const k = .5522847498307936
+	b.f("%s %s m\n", pdfNum(x+rx), pdfNum(y))
+	cubic := func(x1, y1, x2, y2, x3, y3 float64) {
+		b.f("%s %s %s %s %s %s c\n", pdfNum(x1), pdfNum(y1), pdfNum(x2), pdfNum(y2), pdfNum(x3), pdfNum(y3))
+	}
+	cubic(x+rx, y+k*ry, x+k*rx, y+ry, x, y+ry)
+	cubic(x-k*rx, y+ry, x-rx, y+k*ry, x-rx, y)
+	cubic(x-rx, y-k*ry, x-k*rx, y-ry, x, y-ry)
+	cubic(x+k*rx, y-ry, x+rx, y-k*ry, x+rx, y)
+	b.add("h\n")
+}
+func pdfGlyph(b *builder, origin fixed.Point26_6, segments sfnt.Segments) error {
+	point := func(p fixed.Point26_6) (float64, float64) {
+		return float64(origin.X+p.X) / 64, float64(origin.Y+p.Y) / 64
+	}
+	var x, y float64
+	for _, seg := range segments {
+		switch seg.Op {
+		case sfnt.SegmentOpMoveTo:
+			x, y = point(seg.Args[0])
+			b.f("%s %s m\n", pdfNum(x), pdfNum(y))
+		case sfnt.SegmentOpLineTo:
+			x, y = point(seg.Args[0])
+			b.f("%s %s l\n", pdfNum(x), pdfNum(y))
+		case sfnt.SegmentOpQuadTo:
+			qx, qy := point(seg.Args[0])
+			ex, ey := point(seg.Args[1])
+			c1x, c1y := x+2*(qx-x)/3, y+2*(qy-y)/3
+			c2x, c2y := ex+2*(qx-ex)/3, ey+2*(qy-ey)/3
+			b.f("%s %s %s %s %s %s c\n", pdfNum(c1x), pdfNum(c1y), pdfNum(c2x), pdfNum(c2y), pdfNum(ex), pdfNum(ey))
+			x, y = ex, ey
+		case sfnt.SegmentOpCubeTo:
+			ax, ay := point(seg.Args[0])
+			bx, by := point(seg.Args[1])
+			ex, ey := point(seg.Args[2])
+			b.f("%s %s %s %s %s %s c\n", pdfNum(ax), pdfNum(ay), pdfNum(bx), pdfNum(by), pdfNum(ex), pdfNum(ey))
+			x, y = ex, ey
+		default:
+			return ErrUnsupported
+		}
+	}
+	b.add("f\n")
+	return b.err
+}
+
+type pdfImage struct{ id, w, h int }
+
+func pdfBitmap(ctx context.Context, p *pdfFile, raw []byte, pixels *int64) (pdfImage, error) {
+	var result pdfImage
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return result, err
+	}
+	count := int64(cfg.Width) * int64(cfg.Height)
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || count > 16<<20 || *pixels+count > 32<<20 {
+		return result, errors.New("PDF decoded image budget exceeded")
+	}
+	*pixels += count
+	im, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return result, err
+	}
+	bounds := im.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	if width != cfg.Width || height != cfg.Height {
+		return result, errors.New("image dimensions changed")
+	}
+	var rgb, mask bytes.Buffer
+	rw := zlib.NewWriter(&rgb)
+	mw := zlib.NewWriter(&mask)
+	defer rw.Close()
+	defer mw.Close()
+	rrow := make([]byte, width*3)
+	mrow := make([]byte, width)
+	opaque := true
+	for y := 0; y < height; y++ {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		for x := 0; x < width; x++ {
+			c := imgcolor.NRGBAModel.Convert(im.At(bounds.Min.X+x, bounds.Min.Y+y)).(imgcolor.NRGBA)
+			rrow[x*3], rrow[x*3+1], rrow[x*3+2], mrow[x] = c.R, c.G, c.B, c.A
+			if c.A != 255 {
+				opaque = false
+			}
+		}
+		if _, err := rw.Write(rrow); err != nil {
+			return result, err
+		}
+		if _, err := mw.Write(mrow); err != nil {
+			return result, err
+		}
+		if rgb.Len()+mask.Len() > maxOutput-p.bytes {
+			return result, errors.New("PDF image byte budget exceeded")
+		}
+	}
+	if err := rw.Close(); err != nil {
+		return result, err
+	}
+	if err := mw.Close(); err != nil {
+		return result, err
+	}
+	dict := fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode", width, height)
+	if !opaque {
+		id, err := p.add(stream(fmt.Sprintf("/Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode", width, height), mask.Bytes()))
+		if err != nil {
+			return result, err
+		}
+		dict += fmt.Sprintf(" /SMask %d 0 R", id)
+	}
+	id, err := p.add(stream(dict, rgb.Bytes()))
+	return pdfImage{id: id, w: width, h: height}, err
+}
+func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error {
+	p := &pdfFile{}
+	for range 4 {
+		p.reserve()
+	}
+	var content builder
+	width, height := s.Frame.Width, s.Frame.Height
+	content.f("q\n1 0 0 -1 0 %d cm\n", height)
+	alphas := map[uint8]int{}
+	images := map[[32]byte]pdfImage{}
+	var pixels int64
+	setColor := func(argb uint32) error {
+		a := uint8(argb >> 24)
+		id, ok := alphas[a]
+		if !ok {
+			var err error
+			id, err = p.add([]byte(fmt.Sprintf("<< /Type /ExtGState /ca %s /CA %s >>", pdfNum(float64(a)/255), pdfNum(float64(a)/255))))
+			if err != nil {
+				return err
+			}
+			alphas[a] = id
+		}
+		content.f("/GS%d gs\n%s %s %s rg\n", a, pdfNum(float64(uint8(argb>>16))/255), pdfNum(float64(uint8(argb>>8))/255), pdfNum(float64(uint8(argb))/255))
+		return content.err
+	}
+	if err := setColor(s.Frame.BackgroundARGB); err != nil {
+		return err
+	}
+	pdfRect(&content, geometry{w: float64(width), h: float64(height)})
+	content.add("f\n")
+	for _, op := range s.Frame.Draws {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		g, err := box(op)
+		if err != nil {
+			return err
+		}
+		if g.w == 0 || g.h == 0 {
+			continue
+		}
+		switch op.Op {
+		case render.Rectangle, render.Ellipse:
+			if err := setColor(op.ARGB); err != nil {
+				return err
+			}
+			if op.Op == render.Rectangle {
+				pdfRect(&content, g)
+			} else {
+				pdfEllipse(&content, g)
+			}
+			content.add("f\n")
+		case render.Image:
+			if err := setColor(0xff000000); err != nil {
+				return err
+			}
+			key := sha256.Sum256(op.Encoded)
+			im, ok := images[key]
+			if !ok {
+				im, err = pdfBitmap(ctx, p, op.Encoded, &pixels)
+				if err != nil {
+					return err
+				}
+				images[key] = im
+			}
+			scale := math.Max(g.w/float64(im.w), g.h/float64(im.h))
+			iw, ih := float64(im.w)*scale, float64(im.h)*scale
+			x, y := g.x+(g.w-iw)/2, g.y+(g.h-ih)/2
+			content.add("q\n")
+			pdfRect(&content, g)
+			content.add("W n\n")
+			content.f("%s 0 0 %s %s %s cm\n/Im%d Do\nQ\n", pdfNum(iw), pdfNum(-ih), pdfNum(x), pdfNum(y+ih), im.id)
+		case render.Text:
+			fit, err := textFit(op, g, o.Fonts)
+			if err != nil {
+				return err
+			}
+			if op.Characters == "" {
+				continue
+			}
+			if err := setColor(op.ARGB); err != nil {
+				return err
+			}
+			content.add("q\n")
+			pdfRect(&content, g)
+			content.add("W n\n")
+			for row, line := range fit.Lines {
+				if line == "" {
+					continue
+				}
+				y := g.y + math.Ceil(fit.FontSize*1.12) + float64(row)*math.Ceil(fit.FontSize*1.23)
+				if math.Abs(g.x) > 1<<24 || math.Abs(y) > 1<<24 {
+					return ErrUnsupported
+				}
+				dot := fixed.Point26_6{X: fixed.Int26_6(math.Round(g.x * 64)), Y: fixed.Int26_6(math.Round(y * 64))}
+				_, err = o.Fonts.WalkLineOutlines(ctx, line, dot, fit.FontSize, op.FontFamily, func(origin fixed.Point26_6, segments sfnt.Segments) error {
+					return pdfGlyph(&content, origin, segments)
+				})
+				if err != nil {
+					return err
+				}
+			}
+			content.add("Q\n")
+		default:
+			return ErrUnsupported
+		}
+		if content.err != nil {
+			return content.err
+		}
+	}
+	content.add("Q\n")
+	if content.err != nil {
+		return content.err
+	}
+	// Deterministic resource names and ordering.
+	var resources strings.Builder
+	resources.WriteString("<< /ExtGState <<")
+	var as []int
+	for a := range alphas {
+		as = append(as, int(a))
+	}
+	slices.Sort(as)
+	for _, a := range as {
+		fmt.Fprintf(&resources, " /GS%d %d 0 R", a, alphas[uint8(a)])
+	}
+	resources.WriteString(" >> /XObject <<")
+	var ids []int
+	for _, im := range images {
+		ids = append(ids, im.id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		fmt.Fprintf(&resources, " /Im%d %d 0 R", id, id)
+	}
+	resources.WriteString(" >> >>")
+	for i, b := range [][]byte{
+		[]byte("<< /Type /Catalog /Pages 2 0 R >>"),
+		[]byte("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+		[]byte(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Resources %s /Contents 4 0 R >>", width, height, resources.String())),
+		stream("", content.b.Bytes()),
+	} {
+		if err := p.set(i+1, b); err != nil {
+			return err
+		}
+	}
+	return p.write(ctx, w)
+}

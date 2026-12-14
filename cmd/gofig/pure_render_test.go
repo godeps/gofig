@@ -51,6 +51,33 @@ func TestPureCLIAndAnalyze(t *testing.T) {
 			t.Fatal("unexpected red pixel", ext, r, g, b, a)
 		}
 		if ext == ".gofig" {
+			for _, format := range []string{"svg", "html", "pdf"} {
+				dest := filepath.Join(dir, "export."+format)
+				if err := call("export", "--format", format, "--input", result, "--id", reply.Refs["shape"], "--output", dest, "--width", "100", "--height", "100", "--pixels-width", "100", "--pixels-height", "100"); err != nil {
+					t.Fatal(err, out.String())
+				}
+				raw, err := os.ReadFile(dest)
+				if err != nil || len(raw) == 0 {
+					t.Fatal(format, err)
+				}
+				if format == "pdf" && !bytes.HasPrefix(raw, []byte("%PDF-1.4")) {
+					t.Fatal("invalid PDF")
+				}
+				if format == "svg" && !bytes.HasPrefix(raw, []byte("<svg ")) {
+					t.Fatal("invalid SVG")
+				}
+				if format == "html" && !bytes.HasPrefix(raw, []byte("<!doctype html>")) {
+					t.Fatal("invalid HTML")
+				}
+				before := append([]byte(nil), raw...)
+				if err := call("export", "--format", format, "--input", result, "--id", reply.Refs["shape"], "--output", dest, "--width", "100", "--height", "100"); err == nil {
+					t.Fatal("overwrite existing export")
+				}
+				after, err := os.ReadFile(dest)
+				if err != nil || !bytes.Equal(before, after) {
+					t.Fatal("overwrote source artifact", err)
+				}
+			}
 			if err := call("analyze", "--input", result); err != nil {
 				t.Fatal(err, out.String())
 			}

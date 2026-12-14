@@ -1,0 +1,174 @@
+package pure
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"path/filepath"
+	"testing"
+
+	"github.com/godeps/gofig/render"
+	"github.com/godeps/gofig/render/fontfallback"
+)
+
+func tileBitmap(t testing.TB, flip bool) []byte {
+	t.Helper()
+	im := image.NewNRGBA(image.Rect(0, 0, 91, 53))
+	for y := 0; y < 53; y++ {
+		for x := 0; x < 91; x++ {
+			c := color.NRGBA{R: uint8(x * 2), G: uint8(y * 3), B: 90, A: uint8(50 + x*2)}
+			if flip {
+				c.R, c.B = c.B, c.R
+			}
+			im.SetNRGBA(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, im); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+func tileFrame(t testing.TB) render.Frame {
+	t.Helper()
+	f := render.Frame{Width: 512, Height: 384, BackgroundARGB: 0xffeeeeee}
+	for i := 0; i < 1500; i++ {
+		x, y := float32(i%60*9), float32(i/60*15)
+		f.Draws = append(f.Draws, shape(render.Rectangle, x, y, 8, 12, 0xffddccbb))
+	}
+	bitmap := shape(render.Image, 40, 50, 210, 190, 0xffffffff)
+	bitmap.Encoded = tileBitmap(t, false)
+	bitmap.ImageCrop = &[6]float32{.6, 0, .2, 0, .8, .1}
+	f.Draws = append(f.Draws, bitmap)
+	text := shape(render.Text, 132, 106, 244, 45, 0xff002244)
+	text.Characters = "Editable native text"
+	text.FontSize = 20
+	text.FontFamily = "Inter"
+	f.Draws = append(f.Draws, text)
+	return f
+}
+func applyTiles(t testing.TB, canvas *image.RGBA, update TileUpdate) {
+	t.Helper()
+	for _, p := range update.Tiles {
+		im, err := png.Decode(bytes.NewReader(p.PNG))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if im.Bounds().Size() != p.Rect.Size() {
+			t.Fatal("tile size mismatch")
+		}
+		draw.Draw(canvas, p.Rect, im, im.Bounds().Min, draw.Src)
+	}
+}
+func equalPixels(t testing.TB, a, b image.Image) {
+	t.Helper()
+	if a.Bounds() != b.Bounds() {
+		t.Fatal("bounds")
+	}
+	for y := a.Bounds().Min.Y; y < a.Bounds().Max.Y; y++ {
+		for x := a.Bounds().Min.X; x < a.Bounds().Max.X; x++ {
+			ar, ag, ab, aa := a.At(x, y).RGBA()
+			br, bg, bb, ba := b.At(x, y).RGBA()
+			if ar != br || ag != bg || ab != bb || aa != ba {
+				t.Fatalf("pixel (%d,%d) %v != %v", x, y, a.At(x, y), b.At(x, y))
+			}
+		}
+	}
+}
+func TestTileSessionPixelParity(t *testing.T) {
+	font, err := filepath.Abs("../../testdata/fonts/InterVariable.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := fontfallback.Open(font)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Renderer{Fonts: catalog}
+	s, err := NewTileSession(r, 128)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := tileFrame(t)
+	canvas := image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))
+	check := func(expectFull bool) {
+		t.Helper()
+		u, err := s.Render(t.Context(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u.Full != expectFull {
+			t.Fatalf("full=%v, want %v", u.Full, expectFull)
+		}
+		applyTiles(t, canvas, u)
+		encoded, err := r.PNG(t.Context(), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := png.Decode(bytes.NewReader(encoded))
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected := image.NewRGBA(want.Bounds())
+		draw.Draw(expected, expected.Bounds(), want, want.Bounds().Min, draw.Src)
+		equalPixels(t, canvas, expected)
+	}
+	check(true)
+	// Repainting the small text across two tile boundaries must retain the
+	// same image sampling, alpha and text baseline as a full render.
+	f.Draws[len(f.Draws)-1].Characters = "Modified text"
+	check(false)
+	f.Draws[len(f.Draws)-1].Transform[2] += 12
+	check(false)
+	f.Draws[10].ARGB = 0x80123456
+	check(false)
+	// Image replacement crosses tiles, including pixels under text.
+	f.Draws[len(f.Draws)-2].Encoded = tileBitmap(t, true)
+	check(false)
+	u, err := s.Render(t.Context(), f)
+	if err != nil || u.Full || len(u.Tiles) != 0 {
+		t.Fatal("unchanged frame", u, err)
+	}
+	// Complex drawing must reset the retained keys and use a full render.
+	f.Draws[10].Radius = 2
+	check(true)
+	f.Draws[10].Radius = 0
+	check(true)
+	s.Reset()
+	check(true)
+	f.BackgroundARGB = 0
+	check(true)
+	f.Draws[10].ARGB = 0x80445566
+	check(false)
+}
+
+func benchmarkTiles(b *testing.B, tiles bool) {
+	r := &Renderer{}
+	f := render.Frame{Width: 1024, Height: 1024, BackgroundARGB: 0xffffffff}
+	for i := 0; i < 5000; i++ {
+		f.Draws = append(f.Draws, shape(render.Rectangle, float32(i%100*10), float32(i/100*20), 8, 16, 0xff445566))
+	}
+	s, err := NewTileSession(r, 128)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err = s.Render(b.Context(), f); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		f.Draws[10].ARGB = 0xff000000 | uint32(i%65536)
+		if tiles {
+			u, e := s.Render(b.Context(), f)
+			if e != nil || u.Full || len(u.Tiles) != 1 {
+				b.Fatal(e, u.Full, len(u.Tiles))
+			}
+		} else if _, e := r.PNG(b.Context(), f); e != nil {
+			b.Fatal(e)
+		}
+	}
+}
+func BenchmarkPureFullRaster(b *testing.B) { benchmarkTiles(b, false) }
+func BenchmarkPureTileRaster(b *testing.B) { benchmarkTiles(b, true) }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"flag"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,9 +14,12 @@ import (
 	"github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/design"
 	"github.com/godeps/gofig/design/figadapter"
+	"github.com/godeps/gofig/design/scene"
+	"github.com/godeps/gofig/design/visualexport"
 	"github.com/godeps/gofig/operations"
 	"github.com/godeps/gofig/preview"
 	"github.com/godeps/gofig/render"
+	"github.com/godeps/gofig/render/fontfallback"
 )
 
 func nativePath(path string) bool {
@@ -199,8 +204,43 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 	confirm := f.Bool("confirm-no-writer", false, "confirm no active GoFig writer before recovery")
 	indexedArchive := f.Bool("indexed-archive", false, "pack indexed v3 archive with direct block lookup")
 	legacyArchive := f.Bool("legacy-archive", false, "pack in the legacy one-record-per-entry ZIP format")
+	format := f.String("format", "fig", "export format: fig, svg, html, pdf")
+	selection := f.String("id", "", "selected native node for visual export")
+	vx := f.Float64("x", 0, "visual export viewport x")
+	vy := f.Float64("y", 0, "visual export viewport y")
+	vw := f.Float64("width", 0, "visual export viewport width")
+	vh := f.Float64("height", 0, "visual export viewport height")
+	pw := f.Int("pixels-width", 512, "visual export output width")
+	ph := f.Int("pixels-height", 512, "visual export output height")
+	var fonts fontList
+	f.Var(&fonts, "font", "visual export font file; repeat")
 	if e := parseFlags(f, args); e != nil {
 		return e
+	}
+	var visualFlags bool
+	f.Visit(func(p *flag.Flag) {
+		switch p.Name {
+		case "format", "id", "x", "y", "width", "height", "pixels-width", "pixels-height", "font":
+			visualFlags = true
+		}
+	})
+	if cmd != "export" && visualFlags {
+		return agentErr("invalid_arguments", errors.New("visual export flags require export"))
+	}
+	if cmd == "export" && *format != "fig" && *format != "svg" && *format != "html" && *format != "pdf" {
+		return agentErr("invalid_arguments", errors.New("unknown export format"))
+	}
+	if cmd == "export" && *format == "fig" {
+		var nonFormat bool
+		f.Visit(func(p *flag.Flag) {
+			switch p.Name {
+			case "id", "x", "y", "width", "height", "pixels-width", "pixels-height", "font":
+				nonFormat = true
+			}
+		})
+		if nonFormat {
+			return agentErr("invalid_arguments", errors.New("viewport/font flags require visual export format"))
+		}
 	}
 	if *legacyArchive && *indexedArchive {
 		return errors.New("archive modes are mutually exclusive")
@@ -278,6 +318,26 @@ func convertAgent(ctx context.Context, cmd string, args []string, out, stderr io
 		if e != nil {
 			return e
 		}
+		if *format != "fig" {
+			if *directory || *allowLoss || *strictNative || *confirm || *selection == "" || *vw <= 0 || *vh <= 0 || math.IsNaN(*vw) || math.IsNaN(*vh) || math.IsInf(*vw, 0) || math.IsInf(*vh, 0) || *pw < 1 || *ph < 1 || *pw > 4096 || *ph > 4096 {
+				return agentErr("invalid_arguments", errors.New("visual export requires explicit selection/viewport, no conversion loss or directory flags"))
+			}
+			if !strings.EqualFold(filepath.Ext(*dest), "."+*format) {
+				return agentErr("invalid_arguments", errors.New("visual export extension must match format"))
+			}
+			var catalog *fontfallback.Catalog
+			if len(fonts) > 0 {
+				catalog, e = fontfallback.Open(fonts...)
+				if e != nil {
+					return e
+				}
+			}
+			options := visualexport.Options{Selection: *selection, Viewport: preview.Viewport{Bounds: codec.Bounds{X: float32(*vx), Y: float32(*vy), Width: float32(*vw), Height: float32(*vh)}, Width: *pw, Height: *ph}, Fonts: catalog}
+			if e = publishFile(*dest, func(w io.Writer) error { return visualexport.Write(ctx, w, d, visualexport.Format(*format), options) }); e != nil {
+				return e
+			}
+			return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "format": *format, "output": *dest, "scope": "independent-native-static-visual"})
+		}
 		target, report, e := figadapter.Project(ctx, d, *allowLoss)
 		if e != nil {
 			return &agentError{Code: "conversion_failed", Message: e.Error(), Details: report}
@@ -350,26 +410,34 @@ func mergeNative(ctx context.Context, base, ours, theirs, dest, resolutionFile s
 	}
 	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": dest})
 }
-func renderNative(ctx context.Context, input, idText, dest string, viewport preview.Viewport, fonts []string, backend string, out io.Writer) error {
+func renderNative(ctx context.Context, input, idText, dest string, viewport preview.Viewport, fonts []string, backend, projection string, out io.Writer) error {
 	d, e := design.OpenPath(ctx, input)
 	if e != nil {
 		return e
 	}
-	model, report, e := figadapter.Project(ctx, d, false)
-	if e != nil {
-		return e
+	var png []byte
+	if projection == "direct" || (projection == "auto" && !d.HasCompatibility()) {
+		png, e = renderWithBackend(ctx, backend, fonts, func(_ *render.Renderer) (render.Frame, error) {
+			projected, err := scene.Project(ctx, d, idText, viewport)
+			return projected.Frame, err
+		})
+	} else {
+		model, report, err := figadapter.Project(ctx, d, false)
+		if err != nil {
+			return err
+		}
+		mapped, ok := report.ResolveNativeID(idText)
+		if !ok {
+			return errors.New("native node not found")
+		}
+		id, err := codec.ParseID(mapped)
+		if err != nil {
+			return err
+		}
+		png, e = renderWithBackend(ctx, backend, fonts, func(r *render.Renderer) (render.Frame, error) {
+			return preview.NewLayoutView(model, r).SelectionFrame(ctx, []codec.ID{id}, viewport)
+		})
 	}
-	mapped, ok := report.ResolveNativeID(idText)
-	if !ok {
-		return errors.New("native node not found")
-	}
-	id, e := codec.ParseID(mapped)
-	if e != nil {
-		return e
-	}
-	png, e := renderWithBackend(ctx, backend, fonts, func(r *render.Renderer) (render.Frame, error) {
-		return preview.NewLayoutView(model, r).SelectionFrame(ctx, []codec.ID{id}, viewport)
-	})
 	if e != nil {
 		return e
 	}

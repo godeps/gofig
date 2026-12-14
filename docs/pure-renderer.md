@@ -28,7 +28,18 @@ gofig render --backend pure --input sample.fig --id 1:2 \
   --output preview.png
 ```
 
-Native .gofig sources currently project through their FIG adapter before
-rendering. Image assets are decoded once per frame by content hash, with
+Independent native .gofig sources now use direct scene projection;
+compatibility-backed documents keep the FIG adapter. See [visual export](visual-export.md). Image assets are decoded once per frame by content hash, with
 bounded per-image and total pixel budgets. There is no global decoded-image
 cache. The CLI's default remains native; callers must opt into this subset.
+
+
+## Tiled updates
+
+`pure.NewTileSession(renderer, 128)` returns a bounded, serial session.
+The first update contains a complete PNG; later updates contain replacement
+tile rectangles, or a full fallback when the draw set is unsupported.
+Apply all returned patches with source replacement, not source-over.
+Call Reset after a lost patch. The fast path admits flat integer rectangles,
+axis-aligned bitmaps and regular text only. See the
+[benchmark and pixel verification](performance/direct-projection-and-tiles.md).

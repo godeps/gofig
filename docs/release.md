@@ -10,3 +10,18 @@
 Never retag an existing version. A prepared-bundle semantic change requires a parser-version bump and new content-addressed artifacts; an SDK-only change does not.
 
 For a staged 0.x release explicitly approved by the maintainer, document the actual tested commits and outstanding gates in release notes, leave the parent issue open, and do not claim complete acceptance. See the [performance handbook](performance/README.md).
+
+## Pure Go CLI distribution
+
+From a clean checkout of the final tag, build the six pure Go CLI archives:
+
+```sh
+python3 scripts/release-cli.py --version v0.1.13 --output /absolute/path/release
+```
+
+The output directory must be empty. The script verifies modules and the
+exact tag, builds Linux/macOS/Windows amd64 and arm64, and packages the
+binary, repository notices, Go runtime notices and licenses of imported Go
+modules. No test fixtures or font files are included. Verify SHA256SUMS
+before distribution. Cross-build results do not imply platform runtime
+acceptance; record each real-platform smoke separately.
