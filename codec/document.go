@@ -418,6 +418,12 @@ func (d *Document) IsUnprojectedInstanceDescendant(id ID) bool {
 }
 
 func (d *Document) linkHierarchy(ctx context.Context) error {
+	if len(d.order) >= parallelNodeThreshold {
+		return d.linkIndexedHierarchy(ctx)
+	}
+	return d.linkHierarchySerial(ctx)
+}
+func (d *Document) linkHierarchySerial(ctx context.Context) error {
 	hasRoot := false
 	for _, id := range d.order {
 		if err := ctx.Err(); err != nil {
