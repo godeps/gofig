@@ -44,8 +44,10 @@ type FaceInfo struct {
 }
 
 type entry struct {
-	info FaceInfo
-	font *sfnt.Font
+	info              FaceInfo
+	font              *sfnt.Font
+	typographicFamily string
+	style             Style
 }
 
 // Catalog is immutable after loading and safe for concurrent DrawLine calls.
@@ -112,7 +114,9 @@ func (c *Catalog) loadFile(path string, limit int) error {
 		if e != nil || strings.TrimSpace(family) == "" {
 			family = filepath.Base(path)
 		}
-		c.faces = append(c.faces, entry{info: FaceInfo{Family: family, File: path, Index: i}, font: f})
+		typographicFamily, _ := f.Name(nil, sfnt.NameIDTypographicFamily)
+		style := readStyle(f, family)
+		c.faces = append(c.faces, entry{info: FaceInfo{Family: family, File: path, Index: i}, font: f, typographicFamily: typographicFamily, style: style})
 	}
 	return nil
 }
@@ -184,7 +188,7 @@ func NewDefault(explicit ...string) (*Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.faces = append(c.faces, entry{info: FaceInfo{Family: "Go Regular (Latin fallback)", File: "embedded:go-regular"}, font: embedded})
+	c.faces = append(c.faces, entry{info: FaceInfo{Family: "Go Regular (Latin fallback)", File: "embedded:go-regular"}, font: embedded, style: Style{Weight: 400}})
 	return c, nil
 }
 
@@ -310,9 +314,13 @@ type textRun struct {
 }
 
 func (c *Catalog) textRuns(s, preferred string) ([]textRun, error) {
+	return c.styledRuns(s, preferred, Style{})
+}
+
+func (c *Catalog) styledRuns(s, preferred string, style Style) ([]textRun, error) {
 	var runs []textRun
 	for _, cluster := range clusters(s) {
-		index := c.choose(cluster, preferred)
+		index := c.chooseStyled(cluster, preferred, style)
 		if index < 0 {
 			return nil, fmt.Errorf("%w: U+%04X %q", ErrMissingGlyph, cluster[0], string(cluster))
 		}
@@ -334,13 +342,18 @@ func validLine(s string, size float64) bool {
 // fallback and font instances as DrawLine. No raster scan and no CGo required.
 // The result is in pixel units at the requested font size.
 func (c *Catalog) MeasureLine(s string, size float64, preferred string) (float64, error) {
-	if c == nil || !validLine(s, size) {
+	return c.MeasureStyledLine(s, size, preferred, Style{})
+}
+
+// MeasureStyledLine resolves installed font faces for the requested style.
+func (c *Catalog) MeasureStyledLine(s string, size float64, preferred string, style Style) (float64, error) {
+	if c == nil || !validLine(s, size) || !style.valid() {
 		return 0, errors.New("fontfallback: invalid measure arguments")
 	}
 	if s == "" {
 		return 0, nil
 	}
-	runs, err := c.textRuns(s, preferred)
+	runs, err := c.styledRuns(s, preferred, style)
 	if err != nil {
 		return 0, err
 	}
@@ -360,13 +373,18 @@ func (c *Catalog) MeasureLine(s string, size float64, preferred string) (float64
 // DrawLine paints one line, matching MeasureLine's glyph coverage, fallback
 // order and advances. Clipping and wrapping are owned by render/textlayout.
 func (c *Catalog) DrawLine(dst draw.Image, s string, dot fixed.Point26_6, size float64, ink color.Color, preferred string) error {
-	if c == nil || dst == nil || ink == nil || !validLine(s, size) {
+	return c.DrawStyledLine(dst, s, dot, size, ink, preferred, Style{})
+}
+
+// DrawStyledLine uses the same real installed faces as MeasureStyledLine.
+func (c *Catalog) DrawStyledLine(dst draw.Image, s string, dot fixed.Point26_6, size float64, ink color.Color, preferred string, style Style) error {
+	if c == nil || dst == nil || ink == nil || !validLine(s, size) || !style.valid() {
 		return errors.New("fontfallback: invalid draw arguments")
 	}
 	if s == "" {
 		return nil
 	}
-	runs, err := c.textRuns(s, preferred)
+	runs, err := c.styledRuns(s, preferred, style)
 	if err != nil {
 		return err
 	}

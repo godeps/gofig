@@ -5,14 +5,15 @@ import (
 
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
-	"github.com/godeps/gofig/render/pure"
+	"github.com/godeps/gofig/render/raster"
+	"github.com/godeps/gofig/render/skia"
 )
 
 // The native path measures layout with its actual loaded fonts. The pure
 // path only projects the supported subset and never silently selects native.
 func renderWithBackend(ctx context.Context, backend string, fonts []string, project func(*render.Renderer) (render.Frame, error)) ([]byte, error) {
-	if backend == "native" {
-		r, err := render.NewRenderer(fonts)
+	if backend == "skia" {
+		r, err := skia.NewRenderer(fonts)
 		if err != nil {
 			return nil, err
 		}
@@ -27,7 +28,7 @@ func renderWithBackend(ctx context.Context, backend string, fonts []string, proj
 	if err != nil {
 		return nil, err
 	}
-	r := &pure.Renderer{}
+	r := &raster.Renderer{}
 	for _, d := range f.Draws {
 		if d.Op == render.Text {
 			if len(fonts) > 0 {

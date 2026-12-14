@@ -8,7 +8,7 @@ projection explicitly. `--projection direct` rejects source-backed input.
 
 The direct model currently supports translated PAGE, FRAME, GROUP,
 RECTANGLE, ELLIPSE, TEXT and original bitmap fills. Unknown extensions
-(other than source-identity metadata), unsupported font style names and
+(other than source-identity metadata and the typed appearance extension), unsupported font style names and
 group fills are rejected rather than guessed. Skia is still the default
 PNG renderer. Pure Go has a more limited draw subset.
 
@@ -47,6 +47,8 @@ is for a shapes/images-only selection.
   and no font file is embedded. Supply fonts authorized for this use.
   Actual Ghostscript rendering is tested for page dimensions, alpha,
   orientation and glyph visibility.
+
+All three support uniform rounded solid rectangles and cover/contain/stretch/crop bitmap placement. Group opacity and container clipping are currently rejected explicitly in vector/DOM/PDF export, while PNG projection supports them.
 
 All three are bounded, read-only visual exports. They refuse source-backed
 documents and unsupported text rather than flattening unknown semantics.

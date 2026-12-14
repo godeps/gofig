@@ -22,10 +22,10 @@ type fittedText struct {
 	size  float64
 }
 
-func tryTextSize(catalog *fontfallback.Catalog, text, family string, size float64, width, height int, balance bool, phrases []string) (fittedText, error) {
+func tryTextSize(catalog *fontfallback.Catalog, text, family string, style fontfallback.Style, size float64, width, height int, balance bool, phrases []string) (fittedText, error) {
 	// Reserve a small right inset for anti-aliased right-side bearings.
 	measure := func(text string) (int, error) {
-		advance, err := catalog.MeasureLine(text, size, family)
+		advance, err := catalog.MeasureStyledLine(text, size, family, style)
 		return int(math.Ceil(advance)), err
 	}
 	var lines []string

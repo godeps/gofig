@@ -34,7 +34,7 @@ complete Figma parity.
 ## Supported subset
 
 PAGE, FRAME, GROUP, RECTANGLE, ELLIPSE and editable TEXT; translation/size,
-solid colors, original image fills and basic typography. Native editing,
+solid colors, original image fills and basic typography, plus versioned native appearance. Native editing,
 serialization and merge do not require a FIG intermediate file. FIG export creates a derived codec model in memory. Independent native
 rendering now supports direct scene projection; compatibility-backed rendering
 retains the FIG adapter. See [visual export](visual-export.md). The independent native subset does not directly model arbitrary
@@ -151,3 +151,23 @@ checks every block and the graph. Unread blocks are not independently
 proven by a scoped lookup. Digests are integrity checks, not signatures.
 Logical Revision is unchanged; V1/V2 readers are still supported and the
 default remains V2 for large archives.
+
+## Native appearance
+
+The optional `extensions["gofig.appearance/v1"]` object is a typed
+independent-native record. Defaults are visible, fully opaque, square
+corners, no clipping and centered cover image placement. The supported
+fields are hidden, opacity, radius, clipContent, imageMode and crop.
+Opacity is a subtree compositing group. ClipContent is limited to rectangular
+FRAMEs; radius is limited to rectangular non-bitmap shapes. Image modes
+include cover, contain, stretch and axis-aligned normalized crop. New
+appearance changes are deliberately rejected for compatibility-backed
+documents. FIG export and strict import preserve the admitted subset,
+including normalized crops. Unknown or richer semantics still require the
+source-preserving FIG path. Old engines preserve the extension but cannot
+project it without reporting loss. The extension participates in logical
+revision, diff, merge and history; it is not a new archive container version.
+
+Use `Document.SetAppearance(id, appearance)` or the native-only
+`set-appearance` operation. The operation replaces the appearance object,
+not individual fields. Empty appearance restores defaults.

@@ -33,6 +33,11 @@ func (d *Document) PlanText(ctx context.Context, id ID, catalog *fontfallback.Ca
 	if c.FontFamily == "" {
 		c.FontFamily = node.FontFamily
 	}
+	if c.FontWeight == 0 {
+		weight, italic := figcodec.RecordedFontFace(node.FontFamily, node.FontStyle, nil)
+		c.FontWeight = uint16(weight)
+		c.FontItalic = italic
+	}
 	if c.FontSize == 0 {
 		c.FontSize = float64(node.FontSize)
 	}

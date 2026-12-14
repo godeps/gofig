@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	figcodec "github.com/godeps/gofig/codec"
+	"github.com/godeps/gofig/design"
+	"github.com/godeps/gofig/operations"
 	figpreview "github.com/godeps/gofig/preview"
 )
 
@@ -161,7 +163,7 @@ func (s *nativeSession) applyNodeText(doc *figcodec.Document, before figcodec.No
 		return errors.New("Text content and typography require a text layer.")
 	}
 	if input.Text != nil {
-		if err := doc.SetText(s.ctx, id, *input.Text); err != nil {
+		if err := operations.ApplyCodecDraft(s.ctx, doc, operations.Operation{Op: "set-text", ID: id.String(), Text: input.Text}); err != nil {
 			return err
 		}
 	}
@@ -178,7 +180,7 @@ func (s *nativeSession) applyNodeText(doc *figcodec.Document, before figcodec.No
 		}
 	}
 	if input.FontSize != nil || input.FontWeight != nil {
-		if err := doc.SetTextTypography(s.ctx, id, (*float32)(input.FontSize), (*float32)(input.FontWeight)); err != nil {
+		if err := operations.ApplyCodecDraft(s.ctx, doc, operations.Operation{Op: "set-typography", ID: id.String(), FontSize: (*float32)(input.FontSize), FontWeight: (*float32)(input.FontWeight)}); err != nil {
 			return err
 		}
 	}
@@ -188,12 +190,12 @@ func (s *nativeSession) applyNodeText(doc *figcodec.Document, before figcodec.No
 func (s *nativeSession) applyNodeMutation(doc *figcodec.Document, before figcodec.Node, input nodeMutation, color *figcodec.Color) error {
 	id := before.ID
 	if input.Name != nil {
-		if err := doc.Rename(s.ctx, id, *input.Name); err != nil {
+		if err := operations.ApplyCodecDraft(s.ctx, doc, operations.Operation{Op: "rename", ID: id.String(), Name: input.Name}); err != nil {
 			return err
 		}
 	}
 	if color != nil {
-		if err := doc.SetSolidFill(s.ctx, id, *color); err != nil {
+		if err := operations.ApplyCodecDraft(s.ctx, doc, operations.Operation{Op: "set-fill", ID: id.String(), Color: &design.Color{R: color.R, G: color.G, B: color.B, A: color.A}}); err != nil {
 			return err
 		}
 	}

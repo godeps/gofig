@@ -50,7 +50,7 @@ func rgba(c *design.Color) uint32 {
 
 func supported(n design.Node) error {
 	for k := range n.Extensions {
-		if k != "figOrigin" {
+		if k != "figOrigin" && k != design.AppearanceExtension {
 			return fmt.Errorf("%w: node %s extension %s", ErrUnsupported, n.ID, k)
 		}
 	}
@@ -91,6 +91,7 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 	}
 	// Reproduce the selected node's full parent translation, without
 	// painting its ancestors or unrelated siblings.
+	result.Frame = render.Frame{Width: v.Width, Height: v.Height, BackgroundARGB: 0xffffffff}
 	var px, py float32
 	for p := n.Parent; p != ""; {
 		if err := ctx.Err(); err != nil {
@@ -103,6 +104,13 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 		if err := supported(ancestor); err != nil {
 			return Scene{}, err
 		}
+		appearance, err := ancestor.Appearance()
+		if err != nil {
+			return Scene{}, err
+		}
+		if appearance.Hidden || appearance.Opacity != nil && *appearance.Opacity == 0 {
+			return result, nil
+		}
 		px += ancestor.X
 		py += ancestor.Y
 		p = ancestor.Parent
@@ -111,9 +119,16 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 	if !finite(xs) || !finite(ys) {
 		return result, errors.New("invalid viewport scale")
 	}
-	result.Frame = render.Frame{Width: v.Width, Height: v.Height, BackgroundARGB: 0xffffffff}
 	images := map[string][]byte{}
 	var assetBytes int64
+	appendDraw := func(n design.Node, draw render.Draw) error {
+		if len(result.Layers) >= 200000 {
+			return errors.New("scene draw limit exceeded")
+		}
+		result.Frame.Draws = append(result.Frame.Draws, draw)
+		result.Layers = append(result.Layers, Layer{ID: n.ID, Name: n.Name})
+		return nil
+	}
 	var walk func(design.Node, float32, float32) error
 	walk = func(n design.Node, x, y float32) error {
 		if err := ctx.Err(); err != nil {
@@ -122,9 +137,22 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 		if err := supported(n); err != nil {
 			return err
 		}
+		appearance, err := n.Appearance()
+		if err != nil {
+			return err
+		}
+		if appearance.Hidden || appearance.Opacity != nil && *appearance.Opacity == 0 {
+			return nil
+		}
 		x += n.X
 		y += n.Y
 		draw := render.Draw{Width: n.Width, Height: n.Height, Transform: [6]float32{xs, 0, x*xs - v.Bounds.X*xs, 0, ys, y*ys - v.Bounds.Y*ys}}
+		isolate := appearance.Opacity != nil && *appearance.Opacity < 1
+		if isolate {
+			if err := appendDraw(n, render.Draw{Op: render.BeginOpacityGroup, ARGB: rgba(&design.Color{A: *appearance.Opacity})}); err != nil {
+				return err
+			}
+		}
 		switch n.Type {
 		case "PAGE", "GROUP":
 		case "FRAME", "RECTANGLE":
@@ -144,8 +172,18 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 					images[n.Image] = raw
 				}
 				draw.Encoded = raw
+				switch appearance.ImageMode {
+				case "contain":
+					draw.ImageFit = render.ImageContain
+				case "stretch":
+					draw.ImageCrop = &[6]float32{1, 0, 0, 0, 1, 0}
+				case "crop":
+					c := appearance.Crop
+					draw.ImageCrop = &[6]float32{c[2], 0, c[0], 0, c[3], c[1]}
+				}
 			} else if n.Fill != nil {
 				draw.Op = render.Rectangle
+				draw.Radius = appearance.Radius
 				draw.ARGB = rgba(n.Fill)
 			}
 		case "ELLIPSE":
@@ -170,14 +208,29 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 			return fmt.Errorf("%w: node kind %s", ErrUnsupported, n.Type)
 		}
 		if draw.Op != 0 && draw.ARGB>>24 != 0 {
-			result.Frame.Draws = append(result.Frame.Draws, draw)
-			result.Layers = append(result.Layers, Layer{ID: n.ID, Name: n.Name})
-			if len(result.Layers) > 200000 {
-				return errors.New("scene draw limit exceeded")
+			if err := appendDraw(n, draw); err != nil {
+				return err
 			}
 		}
-		for _, child := range d.Children(n.ID) {
+		children := d.Children(n.ID)
+		clip := appearance.ClipContent && len(children) > 0
+		if clip {
+			if err := appendDraw(n, render.Draw{Op: render.BeginClip, Transform: draw.Transform, Width: n.Width, Height: n.Height}); err != nil {
+				return err
+			}
+		}
+		for _, child := range children {
 			if err := walk(child, x, y); err != nil {
+				return err
+			}
+		}
+		if clip {
+			if err := appendDraw(n, render.Draw{Op: render.EndGroup}); err != nil {
+				return err
+			}
+		}
+		if isolate {
+			if err := appendDraw(n, render.Draw{Op: render.EndGroup}); err != nil {
 				return err
 			}
 		}

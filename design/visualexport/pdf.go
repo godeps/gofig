@@ -105,6 +105,30 @@ func pdfEllipse(b *builder, g geometry) {
 	cubic(x+k*rx, y-ry, x+rx, y-k*ry, x+rx, y)
 	b.add("h\n")
 }
+func pdfRounded(b *builder, g geometry, rx, ry float64) {
+	if rx <= 0 || ry <= 0 {
+		pdfRect(b, g)
+		return
+	}
+	x, y, r, bt := g.x, g.y, g.x+g.w, g.y+g.h
+	const k = .5522847498307936
+	move := func(a, c float64) { b.f("%s %s m\n", pdfNum(a), pdfNum(c)) }
+	line := func(a, c float64) { b.f("%s %s l\n", pdfNum(a), pdfNum(c)) }
+	cubic := func(a, c, d, e, f, h float64) {
+		b.f("%s %s %s %s %s %s c\n", pdfNum(a), pdfNum(c), pdfNum(d), pdfNum(e), pdfNum(f), pdfNum(h))
+	}
+	move(x+rx, y)
+	line(r-rx, y)
+	cubic(r-rx+k*rx, y, r, y+ry-k*ry, r, y+ry)
+	line(r, bt-ry)
+	cubic(r, bt-ry+k*ry, r-rx+k*rx, bt, r-rx, bt)
+	line(x+rx, bt)
+	cubic(x+rx-k*rx, bt, x, bt-ry+k*ry, x, bt-ry)
+	line(x, y+ry)
+	cubic(x, y+ry-k*ry, x+rx-k*rx, y, x+rx, y)
+	b.add("h\n")
+}
+
 func pdfGlyph(b *builder, origin fixed.Point26_6, segments sfnt.Segments) error {
 	point := func(p fixed.Point26_6) (float64, float64) {
 		return float64(origin.X+p.X) / 64, float64(origin.Y+p.Y) / 64
@@ -254,7 +278,8 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 				return err
 			}
 			if op.Op == render.Rectangle {
-				pdfRect(&content, g)
+				rx, ry := cornerRadii(g, op)
+				pdfRounded(&content, g, rx, ry)
 			} else {
 				pdfEllipse(&content, g)
 			}
@@ -273,8 +298,18 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 				images[key] = im
 			}
 			scale := math.Max(g.w/float64(im.w), g.h/float64(im.h))
+			if op.ImageFit == render.ImageContain {
+				scale = math.Min(g.w/float64(im.w), g.h/float64(im.h))
+			}
 			iw, ih := float64(im.w)*scale, float64(im.h)*scale
 			x, y := g.x+(g.w-iw)/2, g.y+(g.h-ih)/2
+			if op.ImageCrop != nil {
+				bitmap, e := bitmapCrop(g, op.ImageCrop)
+				if e != nil {
+					return e
+				}
+				x, y, iw, ih = bitmap.x, bitmap.y, bitmap.w, bitmap.h
+			}
 			content.add("q\n")
 			pdfRect(&content, g)
 			content.add("W n\n")

@@ -1,7 +1,7 @@
-// Package pure implements a bounded, CGO-free raster backend for basic
+// Package raster implements a bounded, CGO-free raster backend for basic
 // GoFIG previews. Unsupported native drawing features fail explicitly.
 // The backend is not a pixel-identical replacement for Skia.
-package pure
+package raster
 
 import (
 	"bytes"
@@ -23,18 +23,20 @@ import (
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
 	"github.com/godeps/gofig/render/textlayout"
-	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
 	_ "golang.org/x/image/webp"
 )
 
 // ErrUnsupported identifies a drawing feature outside the pure backend.
-var ErrUnsupported = errors.New("gofig pure renderer: unsupported drawing")
+var ErrUnsupported = errors.New("gofig raster renderer: unsupported drawing")
 
 // Renderer reuses the provided immutable font catalog. A nil catalog is
 // accepted for frames without text. No fonts are installed or fetched.
 type Renderer struct {
 	Fonts *fontfallback.Catalog
+	// PixelSnap permits explicitly approximate preview geometry for axis-aligned
+	// fractional rectangles, bitmaps and text. The document is not mutated.
+	PixelSnap bool
 }
 
 var _ render.PNGBackend = (*Renderer)(nil)
@@ -43,7 +45,9 @@ func ink(argb uint32) color.NRGBA {
 	return color.NRGBA{R: uint8(argb >> 16), G: uint8(argb >> 8), B: uint8(argb), A: uint8(argb >> 24)}
 }
 
-func rect(d render.Draw) (image.Rectangle, error) {
+func rect(d render.Draw) (image.Rectangle, error) { return geometryRect(d, false) }
+
+func geometryRect(d render.Draw, snap bool) (image.Rectangle, error) {
 	a := d.Transform
 	if a[1] != 0 || a[3] != 0 || a[0] <= 0 || a[4] <= 0 {
 		return image.Rectangle{}, ErrUnsupported
@@ -51,9 +55,12 @@ func rect(d render.Draw) (image.Rectangle, error) {
 	x, y := float64(a[2]), float64(a[5])
 	x2, y2 := x+float64(d.Width)*float64(a[0]), y+float64(d.Height)*float64(a[4])
 	for _, v := range []float64{x, y, x2, y2} {
-		if math.Abs(v) > 1<<24 || v != math.Trunc(v) {
+		if math.Abs(v) > 1<<24 || (!snap && v != math.Trunc(v)) {
 			return image.Rectangle{}, ErrUnsupported
 		}
+	}
+	if snap {
+		return image.Rect(int(math.Round(x)), int(math.Round(y)), int(math.Round(x))+int(math.Round(x2-x)), int(math.Round(y))+int(math.Round(y2-y))), nil
 	}
 	return image.Rect(int(x), int(y), int(x2), int(y2)), nil
 }
@@ -100,7 +107,7 @@ func admit(d render.Draw) error {
 	case render.Path:
 		check.Encoded = nil
 	case render.Text:
-		if d.FontWeight != 0 && d.FontWeight != 400 || d.FontSize < 8 || d.FontSize > 130 ||
+		if d.FontWeight != 0 && (d.FontWeight < 100 || d.FontWeight > 900) || d.FontSize < 8 || d.FontSize > 130 ||
 			d.TextAlign != "" && d.TextAlign != "LEFT" || d.TextValign != "" && d.TextValign != "TOP" ||
 			d.Decoration != "" && d.Decoration != "NONE" || d.MaxLines < 0 {
 			return ErrUnsupported
@@ -118,6 +125,7 @@ func admit(d render.Draw) error {
 		check.FontFamily = ""
 		check.FontSize = 0
 		check.FontWeight = 0
+		check.FontItalic = false
 		check.TextAlign = ""
 		check.TextValign = ""
 		check.Decoration = ""
@@ -208,7 +216,7 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 			}
 			continue
 		}
-		box, err := rect(d)
+		box, err := geometryRect(d, r != nil && r.PixelSnap)
 		if err != nil {
 			return fail(err)
 		}
@@ -297,21 +305,13 @@ func (r *Renderer) text(dst *image.RGBA, visible, box image.Rectangle, d render.
 		return ErrUnsupported
 	}
 	size := float64(d.FontSize) * float64(d.Transform[0])
-	spec := textlayout.Constraints{Text: d.Characters, FontFamily: d.FontFamily, FontSize: size, MinFontSize: size, Width: box.Dx(), Height: box.Dy(), MaxLines: int(d.MaxLines), Policy: textlayout.WrapOnly}
+	spec := textlayout.Constraints{Text: d.Characters, FontFamily: d.FontFamily, FontWeight: d.FontWeight, FontItalic: d.FontItalic, FontSize: size, MinFontSize: size, Width: box.Dx(), Height: box.Dy(), MaxLines: int(d.MaxLines), Policy: textlayout.WrapOnly}
 	fit, err := textlayout.Layout(r.Fonts, spec)
 	if err != nil {
 		return err
 	}
-	// Preserve the original baseline even when the clip cuts the text frame.
-	sub := dst.SubImage(visible).(*image.RGBA)
-	base := box.Min.Y + int(math.Ceil(fit.FontSize*1.12))
-	advance := int(math.Ceil(fit.FontSize * 1.23))
-	for i, line := range fit.Lines {
-		if err := r.Fonts.DrawLine(sub, line, fixed.P(box.Min.X, base+i*advance), fit.FontSize, ink(d.ARGB), d.FontFamily); err != nil {
-			return err
-		}
-	}
-	return nil
+	// Shared layout/paint retains the original baseline through clipping.
+	return textlayout.Paint(dst.SubImage(visible).(*image.RGBA), r.Fonts, spec, box, ink(d.ARGB), fit)
 }
 
 func path(ctx context.Context, dst *image.RGBA, clip image.Rectangle, d render.Draw) error {

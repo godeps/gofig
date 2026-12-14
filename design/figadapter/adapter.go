@@ -70,7 +70,7 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				return e
 			}
 			for key := range n.Extensions {
-				if key != "figOrigin" {
+				if key != "figOrigin" && key != design.AppearanceExtension {
 					report.add(n.ID, "extensions."+key, "not mapped to FIG")
 				}
 			}
@@ -81,9 +81,23 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 			if n.Image != "" {
 				spec.Image, _ = source.Asset(n.Image)
 			}
+			appearance, e := n.Appearance()
+			if e != nil {
+				return e
+			}
+			spec.Radius, spec.Opacity, spec.Clips = appearance.Radius, appearance.Opacity, appearance.ClipContent
+			if appearance.Hidden {
+				visible := false
+				spec.Visual.Visible = &visible
+			}
 			id, e := out.AddLayer(ctx, spec)
 			if e != nil {
 				return fmt.Errorf("native node %s: %w", n.ID, e)
+			}
+			if n.Image != "" && appearance.ImageMode != "" && appearance.ImageMode != "cover" {
+				if e := out.SetImageLayout(ctx, id, spec.Image, codec.ImageLayout{Fit: appearance.ImageMode, Crop: appearance.Crop}); e != nil {
+					return fmt.Errorf("native bitmap %s: %w", n.ID, e)
+				}
 			}
 			report.IDMapping[n.ID] = id.String()
 			if e = walk(n.ID, id); e != nil {
@@ -121,7 +135,14 @@ func identity(seed string) string {
 }
 func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, report *Report) error {
 	basic := map[string]bool{"guid": true, "phase": true, "type": true, "name": true, "visible": true, "parentIndex": true, "size": true, "transform": true, "fontSize": true}
+	n, _ := source.Node(id)
 	return source.VisitFields(ctx, id, func(f *kiwi.Field, raw []byte) error {
+		if n.Kind != "DOCUMENT" && n.Kind != "CANVAS" {
+			switch f.Name {
+			case "opacity", "cornerRadius", "frameMaskDisabled":
+				return nil
+			}
+		}
 		if basic[f.Name] {
 			return nil
 		}
@@ -147,6 +168,15 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 				return def.Visit(ctx, data, func(sub *kiwi.Field, b []byte) error {
 					switch sub.Name {
 					case "type", "opacity", "visible", "imageScaleMode", "originalImageWidth", "originalImageHeight":
+					case "transform":
+						paints, e := source.Fills(ctx, id)
+						if e != nil {
+							return e
+						}
+						if len(paints) == 1 && paints[0].Kind == "IMAGE" && paints[0].ImageMode == "CROP" && paints[0].ImageTransform != nil {
+							return checkRecord(sub, b, map[string]bool{"m00": true, "m01": true, "m02": true, "m10": true, "m11": true, "m12": true})
+						}
+						report.add(id.String(), "fillPaints.transform", "unmapped paint transform")
 					case "color":
 						return checkRecord(sub, b, map[string]bool{"r": true, "g": true, "b": true, "a": true})
 					case "image":
@@ -162,6 +192,29 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 		}
 		return nil
 	})
+}
+
+func nativeBitmapPlacement(p codec.Paint) (string, *[4]float32, bool) {
+	if codec.CheckImagePaint(p) != nil {
+		return "", nil, false
+	}
+	switch p.ImageMode {
+	case "FILL":
+		return "", nil, p.ImageTransform == nil
+	case "FIT":
+		return "contain", nil, p.ImageTransform == nil
+	case "CROP":
+		m := p.ImageTransform
+		if m == nil || m[1] != 0 || m[3] != 0 || m[0] <= 0 || m[4] <= 0 || m[2] < 0 || m[5] < 0 || m[0]+m[2] > 1 || m[4]+m[5] > 1 {
+			return "", nil, false
+		}
+		if *m == ([6]float32{1, 0, 0, 0, 1, 0}) {
+			return "stretch", nil, true
+		}
+		return "crop", &[4]float32{m[2], m[5], m[0], m[4]}, true
+	default:
+		return "", nil, false
+	}
 }
 
 // Import converts the independently editable subset. Unsupported records are
@@ -249,14 +302,27 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			if n.Transform[0] != 1 || n.Transform[1] != 0 || n.Transform[3] != 0 || n.Transform[4] != 1 {
 				report.add(id.String(), "transform", "rotation/scale/skew not mapped")
 			}
-			if !n.Visible {
-				report.add(id.String(), "visible", "hidden state not mapped")
-			}
+			appearance := design.Appearance{Hidden: !n.Visible}
 			if n.Opacity != 1 {
-				report.add(id.String(), "opacity", "layer opacity not mapped")
+				opacity := n.Opacity
+				appearance.Opacity = &opacity
 			}
-			if n.Locked || n.IsMask || n.ClipsContent || n.Stack.Direction != "" || n.HasSymbol || n.ComponentSet {
-				report.add(id.String(), "nodeSemantics", "lock/mask/clip/layout/component semantics not mapped")
+			if n.Radius != 0 {
+				if (kind == "FRAME" || kind == "RECTANGLE") && !n.IndependentCorners && n.CornerSmoothing == 0 {
+					appearance.Radius = n.Radius
+				} else {
+					report.add(id.String(), "cornerRadius", "unsupported corner geometry")
+				}
+			}
+			if n.ClipsContent {
+				if kind == "FRAME" && appearance.Radius == 0 {
+					appearance.ClipContent = true
+				} else {
+					report.add(id.String(), "clip", "unsupported clipping geometry")
+				}
+			}
+			if n.Locked || n.IsMask || n.Stack.Direction != "" || n.HasSymbol || n.ComponentSet {
+				report.add(id.String(), "nodeSemantics", "lock/mask/layout/component semantics not mapped")
 			}
 			if kind == "TEXT" {
 				target.Text, target.Font, target.FontStyle, target.FontSize = n.Text, n.FontFamily, n.FontStyle, n.FontSize
@@ -291,7 +357,13 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 				}
 				if p.Visible && p.Kind == "SOLID" {
 					target.Fill = &design.Color{R: p.Color.R, G: p.Color.G, B: p.Color.B, A: p.Color.A * p.Opacity}
-				} else if p.Visible && p.Kind == "IMAGE" && kind == "RECTANGLE" && p.ImageMode == "FILL" && p.ImageTransform == nil && p.ImageRotation == 0 && p.ImageScale == 0 && p.Opacity == 1 && !p.ImageColorManaged && p.ImageAdjustments == (codec.ImageAdjustments{}) {
+				} else if p.Visible && p.Kind == "IMAGE" && kind == "RECTANGLE" && p.ImageRotation == 0 && p.ImageScale == 0 && p.Opacity == 1 && !p.ImageColorManaged && p.ImageAdjustments == (codec.ImageAdjustments{}) {
+					mode, crop, ok := nativeBitmapPlacement(p)
+					if !ok {
+						report.add(id.String(), "fill", "unsupported image sampling")
+						goto appearanceDone
+					}
+					appearance.ImageMode, appearance.Crop = mode, crop
 					data, e := source.Image(ctx, p.ImageHash)
 					if e != nil {
 						return e
@@ -300,10 +372,20 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 					target.Image = hex.EncodeToString(h[:])
 					assets[target.Image] = data
 					usedImages["images/"+p.ImageHash] = true
+					if appearance.Radius != 0 {
+						report.add(id.String(), "cornerRadius", "rounded image not mapped")
+						appearance.Radius = 0
+					}
 				} else {
 					report.add(id.String(), "fill", "unsupported fill or sampling")
 				}
 			}
+		appearanceDone:
+			if e := target.SetAppearance(appearance); e != nil {
+				report.add(id.String(), "appearance", e.Error())
+			}
+		} else if !n.Visible || n.Opacity != 1 || n.Radius != 0 || n.ClipsContent {
+			report.add(id.String(), "appearance", "page appearance not mapped")
 		}
 		nodes = append(nodes, target)
 		for i, child := range n.Children {

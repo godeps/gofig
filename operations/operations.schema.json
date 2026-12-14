@@ -112,6 +112,47 @@
               "image": {
                 "type": "string",
                 "minLength": 1
+              },
+              "appearance": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "clipContent": {
+                    "type": "boolean"
+                  },
+                  "imageMode": {
+                    "enum": [
+                      "",
+                      "cover",
+                      "contain",
+                      "stretch",
+                      "crop"
+                    ]
+                  },
+                  "crop": {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                }
               }
             }
           },
@@ -340,6 +381,65 @@
               "id": {
                 "type": "string",
                 "minLength": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "id",
+              "appearance"
+            ],
+            "properties": {
+              "op": {
+                "const": "set-appearance"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "appearance": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "hidden": {
+                    "type": "boolean"
+                  },
+                  "opacity": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "radius": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "clipContent": {
+                    "type": "boolean"
+                  },
+                  "imageMode": {
+                    "enum": [
+                      "",
+                      "cover",
+                      "contain",
+                      "stretch",
+                      "crop"
+                    ]
+                  },
+                  "crop": {
+                    "type": "array",
+                    "minItems": 4,
+                    "maxItems": 4,
+                    "items": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                }
               }
             }
           }
