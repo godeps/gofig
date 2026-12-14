@@ -51,7 +51,7 @@ func rgba(c *design.Color) uint32 {
 
 func supported(n design.Node) error {
 	for k := range n.Extensions {
-		if k != "figOrigin" && k != design.AppearanceExtension && k != design.LayoutExtension && k != design.TypographyExtension {
+		if k != "figOrigin" && k != design.AppearanceExtension && k != design.LayoutExtension && k != design.TypographyExtension && k != design.PaintExtension && k != design.VectorExtension {
 			return fmt.Errorf("%w: node %s extension %s", ErrUnsupported, n.ID, k)
 		}
 	}
@@ -193,6 +193,22 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 				draw.Op = render.Ellipse
 				draw.ARGB = rgba(n.Fill)
 			}
+		case "VECTOR":
+			v, e := n.Vector()
+			if e != nil {
+				return e
+			}
+			_, paths, e := codec.AuthoredVectorGeometry(ctx, v.CodecNetwork(n.Width, n.Height))
+			if e != nil {
+				return e
+			}
+			if len(paths) != 1 {
+				return ErrUnsupported
+			}
+			draw.Op, draw.Encoded, draw.EvenOdd = render.Path, paths[0].Commands, paths[0].WindingRule == "EVENODD"
+			if n.Fill != nil {
+				draw.ARGB = rgba(n.Fill)
+			}
 		case "TEXT":
 			draw.Op = render.Text
 			draw.ARGB = rgba(n.Fill)
@@ -221,6 +237,42 @@ func Project(ctx context.Context, d *design.Document, id string, v preview.Viewp
 		if draw.Op != 0 && draw.ARGB>>24 != 0 {
 			if err := appendDraw(n, draw); err != nil {
 				return err
+			}
+		}
+		if n.Extensions[design.PaintExtension] != nil {
+			style, e := n.PaintStyle()
+			if e != nil {
+				return e
+			}
+			base := draw
+			switch n.Type {
+			case "RECTANGLE", "FRAME":
+				base.Op = render.Rectangle
+				base.Radius = appearance.Radius
+			case "ELLIPSE":
+				base.Op = render.Ellipse
+			}
+			for _, paint := range style.Fills {
+				if paint.Hidden || paint.Opacity != nil && *paint.Opacity == 0 {
+					continue
+				}
+				d := paint.DrawPaint(base)
+				if d.ARGB>>24 != 0 {
+					if e := appendDraw(n, d); e != nil {
+						return e
+					}
+				}
+			}
+			if s := style.Stroke; s != nil && s.Color.A > 0 {
+				d := base
+				d.ARGB = rgba(&s.Color)
+				d.StrokeWidth = s.Width
+				d.StrokeAlign = s.Align
+				d.StrokeJoin = "MITER"
+				d.ShadowStroke = true
+				if e := appendDraw(n, d); e != nil {
+					return e
+				}
 			}
 		}
 		children := view.Children(n.ID)

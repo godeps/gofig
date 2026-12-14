@@ -83,6 +83,27 @@ func admitWithShaping(d render.Draw, shape bool) error {
 	check.CastsShadow = false
 	check.OpaquePaint = false
 	check.ShadowStroke = false
+	if d.Gradient != nil {
+		if d.Op != render.Rectangle && d.Op != render.Ellipse && d.Op != render.Path || d.StrokeWidth != 0 ||
+			d.Gradient.Kind != render.GradientLinear && d.Gradient.Kind != render.GradientRadial {
+			return ErrUnsupported
+		}
+		if _, e := render.GradientToWorld(d); e != nil {
+			return fmt.Errorf("%w: %v", ErrUnsupported, e)
+		}
+		check.Gradient = nil
+	}
+	if d.StrokeWidth != 0 {
+		if _, e := render.RectStrokeOutline(d); e != nil {
+			return ErrUnsupported
+		}
+		check.StrokeWidth = 0
+		check.StrokeAlign = ""
+		check.StrokeJoin = ""
+		check.StrokeCap = ""
+		check.StrokeRadii = [4]float32{}
+		check.StrokeDashes = nil
+	}
 	switch d.Op {
 	case render.Rectangle:
 		check.Radius = 0
@@ -209,6 +230,7 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 	var layerPixels int64
 	images := map[[32]byte]image.Image{}
 	var pixels int64
+	var gradientPixels int64
 	for i, d := range f.Draws {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -217,6 +239,15 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 		clip := current.clip
 		target := current.canvas
 		fail := func(err error) (*image.RGBA, error) { return nil, fmt.Errorf("draw %d (op %d): %w", i, d.Op, err) }
+		if d.StrokeWidth > 0 {
+			commands, e := render.RectStrokeOutline(d)
+			if e != nil {
+				return fail(e)
+			}
+			d.Op, d.Encoded = render.Path, commands
+			d.StrokeWidth, d.Radius = 0, 0
+			d.StrokeAlign, d.StrokeJoin, d.StrokeCap = "", "", ""
+		}
 		switch d.Op {
 		case render.EndGroup:
 			stack = stack[:len(stack)-1]
@@ -238,7 +269,7 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 			continue
 		case render.Path:
 			if !clip.Empty() {
-				if err := path(ctx, target, clip, d); err != nil {
+				if err := path(ctx, target, clip, d, &gradientPixels); err != nil {
 					return fail(err)
 				}
 			}
@@ -258,13 +289,21 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 		}
 		switch d.Op {
 		case render.Rectangle:
+			source, e := gradientSource(ctx, d, visible, &gradientPixels)
+			if e != nil {
+				return fail(e)
+			}
 			if d.Radius == 0 {
-				draw.Draw(target, visible, image.NewUniform(ink(d.ARGB)), image.Point{}, draw.Over)
+				draw.Draw(target, visible, source, visible.Min, draw.Over)
 			} else {
-				rounded(target, visible, box, float32(d.Radius*d.Transform[0]), float32(d.Radius*d.Transform[4]), d.ARGB)
+				rounded(target, visible, box, float32(d.Radius*d.Transform[0]), float32(d.Radius*d.Transform[4]), source)
 			}
 		case render.Ellipse:
-			rounded(target, visible, box, float32(box.Dx())/2, float32(box.Dy())/2, d.ARGB)
+			source, e := gradientSource(ctx, d, visible, &gradientPixels)
+			if e != nil {
+				return fail(e)
+			}
+			rounded(target, visible, box, float32(box.Dx())/2, float32(box.Dy())/2, source)
 		case render.Image:
 			key := sha256.Sum256(d.Encoded)
 			src, ok := images[key]
@@ -301,11 +340,11 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 
 // rounded approximates quarter-ellipses with standard cubic Beziers.
 // Raster storage is bounded to the visible rectangle, not the whole frame.
-func rounded(dst *image.RGBA, visible, box image.Rectangle, rx, ry float32, argb uint32) {
+func rounded(dst *image.RGBA, visible, box image.Rectangle, rx, ry float32, source image.Image) {
 	rx = min(rx, float32(box.Dx())/2)
 	ry = min(ry, float32(box.Dy())/2)
 	if rx <= 0 || ry <= 0 {
-		draw.Draw(dst, visible, image.NewUniform(ink(argb)), image.Point{}, draw.Over)
+		draw.Draw(dst, visible, source, visible.Min, draw.Over)
 		return
 	}
 	x, y := float32(box.Min.X-visible.Min.X), float32(box.Min.Y-visible.Min.Y)
@@ -322,7 +361,7 @@ func rounded(dst *image.RGBA, visible, box image.Rectangle, rx, ry float32, argb
 	v.LineTo(x, y+ry)
 	v.CubeTo(x, y+ry-k*ry, x+rx-k*rx, y, x+rx, y)
 	v.ClosePath()
-	v.Draw(dst, visible, image.NewUniform(ink(argb)), image.Point{})
+	v.Draw(dst, visible, source, visible.Min)
 }
 
 func (r *Renderer) text(ctx context.Context, dst *image.RGBA, visible, box image.Rectangle, d render.Draw) error {
@@ -352,13 +391,29 @@ func (r *Renderer) text(ctx context.Context, dst *image.RGBA, visible, box image
 	return textlayout.Paint(dst.SubImage(visible).(*image.RGBA), r.Fonts, spec, box, ink(d.ARGB), fit)
 }
 
-func path(ctx context.Context, dst *image.RGBA, clip image.Rectangle, d render.Draw) error {
+func path(ctx context.Context, dst *image.RGBA, clip image.Rectangle, d render.Draw, budget *int64) error {
 	cmds, err := codec.TransformPath(ctx, d.Encoded, d.Transform)
 	if err != nil {
 		return err
 	}
 	if len(cmds) == 0 || len(cmds) > 64<<10 {
 		return ErrUnsupported
+	}
+	bounds, ok, e := codec.PathCoordinateBounds(ctx, cmds)
+	if e != nil {
+		return e
+	}
+	if !ok {
+		return nil
+	}
+	for _, v := range bounds {
+		if math.Abs(v) > 1<<24 {
+			return ErrUnsupported
+		}
+	}
+	clip = clip.Intersect(image.Rect(int(math.Floor(bounds[0])), int(math.Floor(bounds[1])), int(math.Ceil(bounds[2])), int(math.Ceil(bounds[3]))))
+	if clip.Empty() {
+		return nil
 	}
 	v := vector.NewRasterizer(clip.Dx(), clip.Dy())
 	for len(cmds) > 0 {
@@ -408,6 +463,10 @@ func path(ctx context.Context, dst *image.RGBA, clip image.Rectangle, d render.D
 			v.CubeTo(p[0], p[1], p[2], p[3], p[4], p[5])
 		}
 	}
-	v.Draw(dst, clip, image.NewUniform(ink(d.ARGB)), image.Point{})
+	source, e := gradientSource(ctx, d, clip, budget)
+	if e != nil {
+		return e
+	}
+	v.Draw(dst, clip, source, clip.Min)
 	return nil
 }

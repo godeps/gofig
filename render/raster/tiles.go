@@ -56,6 +56,7 @@ type tileKey struct {
 	fontItalic         bool
 	maxLines           int32
 	textHash           [32]byte
+	gradientHash       [32]byte
 }
 
 func NewTileSession(renderer *Renderer, tileSize int) (*TileSession, error) {
@@ -94,7 +95,7 @@ func tileKeys(ctx context.Context, f render.Frame, shaping bool) ([]tileKey, boo
 		pixels       int64
 	}
 	stack := []group{{begin: -1, clip: canvas}}
-	var layerPixels int64
+	var layerPixels, gradientPixels int64
 	for _, d := range f.Draws {
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
@@ -139,7 +140,7 @@ func tileKeys(ctx context.Context, f render.Frame, shaping bool) ([]tileKey, boo
 			keys = append(keys, tileKey{op: d.Op, transform: d.Transform, width: d.Width, height: d.Height, argb: d.ARGB})
 			continue
 		}
-		if d.Op != render.Rectangle && d.Op != render.Image && d.Op != render.Text || d.Radius != 0 {
+		if d.Op != render.Rectangle && d.Op != render.Image && d.Op != render.Text || d.Radius != 0 || d.StrokeWidth != 0 {
 			return nil, false, nil
 		}
 		b, e := rect(d)
@@ -155,6 +156,22 @@ func tileKeys(ctx context.Context, f render.Frame, shaping bool) ([]tileKey, boo
 		b = b.Intersect(current.clip)
 		current.bounds = current.bounds.Union(b)
 		k := tileKey{op: d.Op, bounds: b, transform: d.Transform, width: d.Width, height: d.Height, argb: d.ARGB}
+		if d.Gradient != nil {
+			if d.Op != render.Rectangle || d.Transform[1] != 0 || d.Transform[3] != 0 ||
+				d.Transform[2] != float32(math.Trunc(float64(d.Transform[2]))) ||
+				d.Transform[5] != float32(math.Trunc(float64(d.Transform[5]))) {
+				return nil, false, nil
+			}
+			gradientPixels += int64(b.Dx()) * int64(b.Dy())
+			if gradientPixels > 64<<20 {
+				return nil, false, nil
+			}
+			raw, err := json.Marshal(d.Gradient, json.Deterministic(true))
+			if err != nil {
+				return nil, false, err
+			}
+			k.gradientHash = sha256.Sum256(raw)
+		}
 		switch d.Op {
 		case render.Image:
 			if len(d.Encoded) == 0 {

@@ -33,12 +33,12 @@ complete Figma parity.
 
 ## Supported subset
 
-PAGE, FRAME, GROUP, RECTANGLE, ELLIPSE and editable TEXT; translation/size,
+PAGE, FRAME, GROUP, RECTANGLE, ELLIPSE, editable TEXT and closed-region VECTOR; translation/size,
 solid colors, original image fills and basic typography, plus versioned native appearance. Native editing,
 serialization and merge do not require a FIG intermediate file. FIG export creates a derived codec model in memory. Independent native
 rendering now supports direct scene projection; compatibility-backed rendering
 retains the FIG adapter. See [visual export](visual-export.md). The independent native subset does not directly model arbitrary
-vectors, complex effects, masks, arbitrary layout constraints, full component
+open or styled vector networks, complex effects, masks, arbitrary layout constraints, full component
 semantics or opaque Kiwi provenance. The experimental independent resource,
 stack and rich text subset is described in [native resources](native-resources.md). Strict independent-native import
 refuses unknown schemas and any reported losses; `--allow-loss` is an explicit

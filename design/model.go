@@ -1,5 +1,5 @@
 // Package design implements the model-independent GoFig v1 editable model.
-// It does not depend on FIG or a rendering backend.
+// Native authoring does not require a source FIG document or a native rendering backend.
 package design
 
 import (
@@ -321,7 +321,7 @@ func checkRecord(n Node, hasCompatibility bool) error {
 		if n.Parent != "" {
 			return errors.New("page cannot have a parent")
 		}
-	case "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT", "FIG_RECORD":
+	case "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT", "VECTOR", "FIG_RECORD":
 		if n.Type == "FIG_RECORD" && !hasCompatibility {
 			return errors.New("opaque FIG node requires compatibility data")
 		}
@@ -382,6 +382,24 @@ func checkRecord(n Node, hasCompatibility bool) error {
 			return errors.New("layout extension not supported for compatibility-backed data")
 		}
 		if _, err := n.NativeLayout(); err != nil {
+			return err
+		}
+	}
+	if n.Type == "VECTOR" {
+		if hasCompatibility || n.Extensions[VectorExtension] == nil {
+			return errors.New("VECTOR requires independent editable network")
+		}
+		if _, err := n.Vector(); err != nil {
+			return err
+		}
+	} else if n.Extensions[VectorExtension] != nil {
+		return errors.New("vector extension requires VECTOR")
+	}
+	if n.Extensions[PaintExtension] != nil {
+		if hasCompatibility {
+			return errors.New("paint extension requires independent data")
+		}
+		if _, err := n.PaintStyle(); err != nil {
 			return err
 		}
 	}

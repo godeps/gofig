@@ -234,14 +234,16 @@ func pdfBitmap(ctx context.Context, p *pdfFile, raw []byte, pixels *int64) (pdfI
 }
 
 type pdfDrawTarget struct {
-	content   builder
-	alphaUsed map[uint8]bool
-	imageUsed map[int]bool
-	formUsed  map[int]bool
+	content     builder
+	alphaUsed   map[uint8]bool
+	imageUsed   map[int]bool
+	formUsed    map[int]bool
+	shadingUsed map[int]bool
+	maskUsed    map[int]bool
 }
 
 func newPDFDrawTarget() *pdfDrawTarget {
-	return &pdfDrawTarget{alphaUsed: map[uint8]bool{}, imageUsed: map[int]bool{}, formUsed: map[int]bool{}}
+	return &pdfDrawTarget{alphaUsed: map[uint8]bool{}, imageUsed: map[int]bool{}, formUsed: map[int]bool{}, shadingUsed: map[int]bool{}, maskUsed: map[int]bool{}}
 }
 func (t *pdfDrawTarget) resources(alphas map[uint8]int) string {
 	var resources strings.Builder
@@ -253,6 +255,14 @@ func (t *pdfDrawTarget) resources(alphas map[uint8]int) string {
 	slices.Sort(as)
 	for _, a := range as {
 		fmt.Fprintf(&resources, " /GS%d %d 0 R", a, alphas[uint8(a)])
+	}
+	var masks []int
+	for id := range t.maskUsed {
+		masks = append(masks, id)
+	}
+	slices.Sort(masks)
+	for _, id := range masks {
+		fmt.Fprintf(&resources, " /GM%d %d 0 R", id, id)
 	}
 	resources.WriteString(" >> /XObject <<")
 	var images, forms []int
@@ -269,6 +279,15 @@ func (t *pdfDrawTarget) resources(alphas map[uint8]int) string {
 	}
 	for _, id := range forms {
 		fmt.Fprintf(&resources, " /Fm%d %d 0 R", id, id)
+	}
+	resources.WriteString(" >> /Shading <<")
+	var shadings []int
+	for id := range t.shadingUsed {
+		shadings = append(shadings, id)
+	}
+	slices.Sort(shadings)
+	for _, id := range shadings {
+		fmt.Fprintf(&resources, " /Sh%d %d 0 R", id, id)
 	}
 	resources.WriteString(" >> >>")
 	return resources.String()
@@ -388,17 +407,59 @@ func writePDF(ctx context.Context, w io.Writer, s scene.Scene, o Options) error 
 			continue
 		}
 		switch op.Op {
-		case render.Rectangle, render.Ellipse:
-			if err := setColor(op.ARGB); err != nil {
-				return err
+		case render.Rectangle, render.Ellipse, render.Path:
+			op, e := outlinedStroke(op)
+			if e != nil {
+				return e
 			}
-			if op.Op == render.Rectangle {
-				rx, ry := cornerRadii(g, op)
-				pdfRounded(content, g, rx, ry)
+			if grad := op.Gradient; grad != nil {
+				matrix, e := render.GradientToWorld(op)
+				if e != nil {
+					return e
+				}
+				shading, e := pdfShading(p, grad, false)
+				if e != nil {
+					return e
+				}
+				target.shadingUsed[shading] = true
+				a := uint8(grad.Stops[0].ARGB >> 24)
+				varying := false
+				for _, stop := range grad.Stops {
+					varying = varying || uint8(stop.ARGB>>24) != a
+				}
+				content.add("q\n")
+				if varying {
+					mask, e := pdfGradientMask(p, grad, matrix, width, height)
+					if e != nil {
+						return e
+					}
+					target.maskUsed[mask] = true
+					content.f("/GM%d gs\n", mask)
+				} else if e = setColor(uint32(a) << 24); e != nil {
+					return e
+				}
+				if e = pdfPaintGeometry(ctx, content, op, g); e != nil {
+					return e
+				}
+				if op.EvenOdd {
+					content.add("W* n\n")
+				} else {
+					content.add("W n\n")
+				}
+				content.f("%s cm\n/Sh%d sh\nQ\n", pdfMatrix(matrix), shading)
 			} else {
-				pdfEllipse(content, g)
+				if err := setColor(op.ARGB); err != nil {
+					return err
+				}
+				if e = pdfPaintGeometry(ctx, content, op, g); e != nil {
+					return e
+				}
+				if op.EvenOdd {
+					content.add("f*\n")
+				} else {
+					content.add("f\n")
+				}
 			}
-			content.add("f\n")
 		case render.Image:
 			if err := setColor(0xff000000); err != nil {
 				return err

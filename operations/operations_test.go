@@ -202,3 +202,34 @@ func TestNativeVariableModeOperation(t *testing.T) {
 		t.Fatal("FIG accepted native mode operation", err)
 	}
 }
+
+func TestNativePaintVectorOperations(t *testing.T) {
+	ctx := t.Context()
+	d, err := design.New("Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := design.Vector{Width: 100, Height: 100, Winding: "NONZERO", Vertices: []design.VectorPoint{{X: 0, Y: 0}, {X: 100, Y: 0}, {X: 50, Y: 100}}, Edges: []design.VectorEdge{{Start: 0, End: 1}, {Start: 1, End: 2}, {Start: 2, End: 0}}, Loops: [][]uint32{{0, 1, 2}}}
+	p := design.PaintStyle{Fills: []design.Paint{{Kind: "SOLID", Color: &design.Color{B: 1, A: 1}}}}
+	res, err := ApplyNative(ctx, d, []Operation{{Op: "add", Parent: "$page", Ref: "v", Kind: "VECTOR", Width: ptr(float32(100)), Height: ptr(float32(100)), Vector: &v, Paints: &p}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Refs["v"]
+	if _, err = ApplyNative(ctx, d, []Operation{{Op: "set-fill", ID: id, Color: &design.Color{R: 1, A: 1}}}, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := d.Node(id)
+	style, err := n.PaintStyle()
+	if err != nil || len(style.Fills) != 0 || n.Fill == nil || n.Fill.R != 1 {
+		t.Fatal("set-fill did not replace advanced paints", n, err)
+	}
+	rev, _ := d.Revision(ctx)
+	v.Edges[0].End = 99
+	if _, err = ApplyNative(ctx, d, []Operation{{Op: "set-vector", ID: id, Vector: &v}}, Options{}); err == nil {
+		t.Fatal("invalid network committed")
+	}
+	if next, e := d.Revision(ctx); e != nil || next != rev {
+		t.Fatal("rollback changed document", e)
+	}
+}
