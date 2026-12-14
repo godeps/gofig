@@ -52,6 +52,7 @@ type Field struct {
 	array bool
 	typ   int32
 	child *Definition
+	wire  uint8
 }
 
 // DecodeSchema 从已解压的二进制 schema 解析字段名和类型。
@@ -103,6 +104,36 @@ func decodeSchema(ctx context.Context, data []byte, indexed bool) (*Schema, erro
 		}
 	}
 	if indexed {
+		for i := range definitions {
+			d := &definitions[i]
+			if d.kind == kindEnum {
+				continue
+			}
+			for j := range d.fields {
+				f := &d.fields[j]
+				if f.array {
+					continue
+				}
+				switch f.typ {
+				case typeBool, typeByte:
+					f.wire = wireByte
+				case typeInt, typeUint:
+					f.wire = wireUint32
+				case typeInt64, typeUint64:
+					f.wire = wireUint64
+				case typeFloat:
+					f.wire = wireFloat
+				case typeString:
+					f.wire = wireString
+				default:
+					if f.child.kind == kindEnum {
+						f.wire = wireUint32
+					} else {
+						f.wire = wireRecord
+					}
+				}
+			}
+		}
 		for i := range definitions {
 			d := &definitions[i]
 			if d.kind != kindStruct || len(d.fields) == 0 {

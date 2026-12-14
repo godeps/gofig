@@ -200,7 +200,36 @@ func (r *cursor) walkField(field *Field, depth int, visit func(*Field, []byte) e
 	return nil
 }
 
+const (
+	wireByte uint8 = iota + 1
+	wireUint32
+	wireUint64
+	wireFloat
+	wireString
+	wireRecord
+)
+
+// Indexed schemas precompute the common scalar wire operations. The
+// ordinary schema path retains the original dynamic dispatch.
 func (r *cursor) skip(field *Field, depth int) error {
+	switch field.wire {
+	case wireByte:
+		_, err := r.byte()
+		return err
+	case wireUint32:
+		_, err := r.uint32()
+		return err
+	case wireUint64:
+		_, err := r.uint64()
+		return err
+	case wireFloat:
+		return r.skipFloat()
+	case wireString:
+		_, err := r.stringBytes()
+		return err
+	case wireRecord:
+		return r.skipRecord(field.child, depth+1)
+	}
 	if !field.array {
 		return r.skipValue(field, depth)
 	}
@@ -246,12 +275,7 @@ func (r *cursor) skipValue(field *Field, depth int) error {
 		_, err := r.uint64()
 		return err
 	case typeFloat:
-		first, err := r.byte()
-		if err != nil || first == 0 {
-			return err
-		}
-		_, err = r.take(3)
-		return err
+		return r.skipFloat()
 	case typeString:
 		_, err := r.stringBytes()
 		return err

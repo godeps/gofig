@@ -215,3 +215,24 @@ func (r *cursor) skipFloats(count int) error {
 	}
 	return nil
 }
+
+// skipFloat retains the scalar reader's accounting and cancellation
+// semantics, using a single bounds check when both reads can succeed.
+func (r *cursor) skipFloat() error {
+	if r.reads&1023 != 0 && r.reads&1023 != 1023 && len(r.data)-r.offset >= 4 {
+		if r.data[r.offset] == 0 {
+			r.offset++
+			r.reads++
+		} else {
+			r.offset += 4
+			r.reads += 2
+		}
+		return nil
+	}
+	first, err := r.byte()
+	if err != nil || first == 0 {
+		return err
+	}
+	_, err = r.take(3)
+	return err
+}
