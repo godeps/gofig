@@ -1,0 +1,16 @@
+goos: linux
+goarch: amd64
+pkg: github.com/godeps/gofig/design/scene
+cpu: Intel(R) Xeon(R) CPU E5-2673 v4 @ 2.30GHz
+BenchmarkNativeDirectProjection-4   	     100	   4426465 ns/op	 2188693 B/op	    1024 allocs/op
+BenchmarkNativeDirectProjection-4   	      97	   3698849 ns/op	 2188643 B/op	    1024 allocs/op
+BenchmarkNativeDirectProjection-4   	      94	   3633630 ns/op	 2188644 B/op	    1024 allocs/op
+BenchmarkNativeDirectProjection-4   	      93	   3648812 ns/op	 2188642 B/op	    1024 allocs/op
+BenchmarkNativeDirectProjection-4   	     109	   3516404 ns/op	 2188643 B/op	    1024 allocs/op
+BenchmarkNativeFIGProjection-4      	       4	  81918186 ns/op	11842500 B/op	   67343 allocs/op
+BenchmarkNativeFIGProjection-4      	       4	  96643522 ns/op	11842512 B/op	   67343 allocs/op
+BenchmarkNativeFIGProjection-4      	       4	  98743891 ns/op	11842504 B/op	   67343 allocs/op
+BenchmarkNativeFIGProjection-4      	       4	  94862639 ns/op	11842524 B/op	   67343 allocs/op
+BenchmarkNativeFIGProjection-4      	       4	  87454242 ns/op	11842532 B/op	   67343 allocs/op
+PASS
+ok  	github.com/godeps/gofig/design/scene	6.734s

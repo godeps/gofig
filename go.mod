@@ -13,6 +13,7 @@ require (
 )
 
 require (
+	github.com/rivo/uniseg v0.4.7
 	golang.org/x/sys v0.50.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
 )

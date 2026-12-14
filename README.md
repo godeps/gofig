@@ -23,6 +23,8 @@ The project is an independent Go implementation derived in part from OpenPencil.
 | `operations` | Shared CLI and SDK batch operations with explicit asset resolution. |
 | `render/pure` | Optional CGO-free PNG preview backend with explicit feature limits. |
 | `diagnostics` | Read-only native design quality checks. |
+| `design/scene` | Direct scene projection of independent native documents. |
+| `design/visualexport` | Bounded SVG, static HTML/CSS and vector PDF visual export. |
 | `canvas` | Headless canvas sessions, editing tools, image export and mutual-TLS gRPC server. |
 | `canvas/v1` / `canvas/wire` | Versioned remote client and wire protocol. |
 
@@ -31,7 +33,7 @@ The core SDK, FIG read/write, preparation and remote client work with `CGO_ENABL
 ## Install
 
 ```sh
-go get github.com/godeps/gofig@v0.1.0
+go get github.com/godeps/gofig@v0.1.13
 ```
 
 ## SDK example
@@ -148,7 +150,7 @@ Small test fixtures and licensed fonts are under `testdata/`. The two large pari
 - Existing prepared bundle schema IDs and the `peek.canvas.v1` service name are stable wire contracts. Do not rename them as part of a Go module release.
 - Unknown FIG records and unsupported mutations must be preserved or rejected explicitly; never silently discard source data.
 
-See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md), [release process](docs/release.md) and [v1 roadmap](docs/roadmap/v1.md). For new embedding APIs, see [operations](docs/operations.md), [pure renderer](docs/pure-renderer.md) and [diagnostics](docs/diagnostics.md).
+See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md), [release process](docs/release.md) and [v1 roadmap](docs/roadmap/v1.md). For new embedding APIs, see [operations](docs/operations.md), [pure renderer](docs/pure-renderer.md) and [diagnostics](docs/diagnostics.md), and [native visual export](docs/visual-export.md).
 
 ## Pure-Go font fallback (v0.1.1)
 

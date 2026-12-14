@@ -125,7 +125,7 @@ func admit(d render.Draw) error {
 	default:
 		return ErrUnsupported
 	}
-	if !reflect.DeepEqual(check, render.Draw{}) {
+	if !reflect.ValueOf(&check).Elem().IsZero() {
 		return ErrUnsupported
 	}
 	return nil

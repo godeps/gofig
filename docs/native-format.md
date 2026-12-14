@@ -35,9 +35,9 @@ complete Figma parity.
 
 PAGE, FRAME, GROUP, RECTANGLE, ELLIPSE and editable TEXT; translation/size,
 solid colors, original image fills and basic typography. Native editing,
-serialization and merge do not require a FIG intermediate file. FIG export
-and native rendering create a derived codec model in memory; native direct
-scene projection is a later optimization. The independent native subset does not directly model arbitrary
+serialization and merge do not require a FIG intermediate file. FIG export creates a derived codec model in memory. Independent native
+rendering now supports direct scene projection; compatibility-backed rendering
+retains the FIG adapter. See [visual export](visual-export.md). The independent native subset does not directly model arbitrary
 vectors, complex effects, clipping/masks, layout constraints, component
 instances, variables, text runs or opaque Kiwi provenance. Strict independent-native import
 refuses unknown schemas and any reported losses; `--allow-loss` is an explicit

@@ -2,9 +2,12 @@ package textlayout
 
 import (
 	"errors"
+	"github.com/rivo/uniseg"
 	"math"
+	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/godeps/gofig/render/fontfallback"
 )
@@ -46,91 +49,130 @@ func tryTextSize(catalog *fontfallback.Catalog, text, family string, size float6
 	return fittedText{lines: lines, size: size}, nil
 }
 
+// paragraphCuts identifies UAX #29 grapheme boundaries and UAX #14 line
+// opportunities. Emergency wrapping is only allowed at a grapheme
+// boundary and cannot strand protected phrases or common CJK punctuation.
+type paragraphCut struct {
+	offset  int
+	legal   bool
+	blocked bool
+}
+
+func paragraphCuts(raw string, phrases []string) []paragraphCut {
+	cuts := []paragraphCut{{offset: 0, legal: true}}
+	g := uniseg.NewGraphemes(raw)
+	for g.Next() {
+		_, end := g.Positions()
+		cuts = append(cuts, paragraphCut{offset: end, legal: g.LineBreak() != uniseg.LineDontBreak})
+	}
+	// Mark interior cuts for every occurrence, including overlapping ones.
+	for _, phrase := range phrases {
+		if phrase == "" {
+			continue
+		}
+		for search := 0; search < len(raw); {
+			i := strings.Index(raw[search:], phrase)
+			if i < 0 {
+				break
+			}
+			start := search + i
+			end := start + len(phrase)
+			p := sort.Search(len(cuts), func(i int) bool { return cuts[i].offset > start })
+			for p < len(cuts) && cuts[p].offset < end {
+				cuts[p].blocked = true
+				p++
+			}
+			_, n := utf8.DecodeRuneInString(raw[start:])
+			search = start + n
+		}
+	}
+	for i := 1; i < len(cuts)-1; i++ {
+		cut := cuts[i].offset
+		left, _ := utf8.DecodeLastRuneInString(strings.TrimRightFunc(raw[:cut], unicode.IsSpace))
+		right, _ := utf8.DecodeRuneInString(strings.TrimLeftFunc(raw[cut:], unicode.IsSpace))
+		// Preserve the most common kinsoku constraints even for emergency wraps.
+		// Non-breaking spaces and word joiners are also never emergency breaks.
+		prev, _ := utf8.DecodeLastRuneInString(raw[:cut])
+		next, _ := utf8.DecodeRuneInString(raw[cut:])
+		if strings.ContainsRune("（［｛〈《「『【〔〖〘〚([{«“‘", left) ||
+			strings.ContainsRune("、。，．！？：；％）］｝〉》」』】〕〗〙〛…)]}»”’", right) ||
+			prev == '\u00a0' || next == '\u00a0' || prev == '\u202f' || next == '\u202f' || prev == '\u2060' || next == '\u2060' {
+			cuts[i].blocked = true
+		}
+	}
+	return cuts
+}
+
 func wrapParagraph(raw string, maxWidth int, measure func(string) (int, error), balance bool, phrases []string) ([]string, error) {
 	if maxWidth < 5 {
 		return nil, ErrOverflow
 	}
-	runes := []rune(strings.TrimSpace(raw))
-	if len(runes) == 0 {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
 		return []string{""}, nil
 	}
+	cuts := paragraphCuts(raw, phrases)
 	lines := make([]string, 0, 4)
-	for start := 0; start < len(runes); {
-		end, bestSpace := start, -1
-		for end < len(runes) {
-			if unicode.IsSpace(runes[end]) && end > start {
-				bestSpace = end
-			}
-			text := strings.TrimRightFunc(string(runes[start:end+1]), unicode.IsSpace)
+	for start := 0; start < len(cuts)-1; {
+		from := cuts[start].offset
+		bestLegal, bestEmergency := -1, -1
+		for end := start + 1; end < len(cuts); end++ {
+			cut := cuts[end]
+			text := strings.TrimSpace(raw[from:cut.offset])
 			if text == "" {
-				end++
 				continue
 			}
-			mw, err := measure(text)
+			width, err := measure(text)
 			if err != nil {
 				return nil, err
 			}
-			if mw > maxWidth {
+			if width > maxWidth {
 				break
 			}
-			end++
-		}
-		if end == len(runes) {
-			lines = append(lines, strings.TrimSpace(string(runes[start:])))
-			break
-		}
-		if end == start {
-			return nil, ErrOverflow
-		}
-		cut := end
-		if bestSpace > start && bestSpace < end {
-			cut = bestSpace
-		}
-		if cut > start && cut < len(runes) && breakInsidePhrase(runes, cut, phrases) {
-			allowed := false
-			for i := cut - 1; i > start; i-- {
-				if unicode.IsSpace(runes[i]) && !breakInsidePhrase(runes, i, phrases) {
-					cut = i
-					allowed = true
-					break
+			if !cut.blocked {
+				bestEmergency = end
+				if cut.legal {
+					bestLegal = end
 				}
 			}
-			if !allowed {
-				return nil, ErrOverflow
-			} // honour phrase constraint; try smaller font
 		}
-		line := strings.TrimSpace(string(runes[start:cut]))
-		if line == "" {
+		selected := bestLegal
+		if selected < 0 {
+			selected = bestEmergency
+		}
+		if selected <= start {
 			return nil, ErrOverflow
 		}
-		lines = append(lines, line)
-		start = cut
-		for start < len(runes) && unicode.IsSpace(runes[start]) {
+		lines = append(lines, strings.TrimSpace(raw[from:cuts[selected].offset]))
+		if len(lines) > 128 {
+			return nil, ErrOverflow
+		}
+		start = selected
+		for start < len(cuts)-1 && strings.TrimSpace(raw[cuts[start].offset:cuts[start+1].offset]) == "" {
 			start++
 		}
 	}
 	if balance && len(lines) == 2 {
-		// For short product headlines a balanced pair looks more intentional
-		// than a greedily filled first line and a stranded two-word tail.
-		// Prefer whitespace boundaries, keeping the separator · attached
-		// to its neighboring phrase rather than dangling at either edge.
+		// Prefer whitespace opportunities for short headings; CJK line breaks
+		// are still available during greedy wrapping.
 		bestScore := math.MaxFloat64
 		best := lines
-		for i := 1; i < len(runes); i++ {
-			if !unicode.IsSpace(runes[i]) || breakInsidePhrase(runes, i, phrases) {
+		for _, cut := range cuts[1 : len(cuts)-1] {
+			if cut.blocked || !cut.legal {
 				continue
 			}
-			left := strings.TrimSpace(string(runes[:i]))
-			right := strings.TrimSpace(string(runes[i:]))
-			if left == "" || right == "" {
+			prev, _ := utf8.DecodeLastRuneInString(raw[:cut.offset])
+			next, _ := utf8.DecodeRuneInString(raw[cut.offset:])
+			if !unicode.IsSpace(prev) && !unicode.IsSpace(next) {
 				continue
 			}
-			if strings.HasSuffix(left, "·") || strings.HasPrefix(right, "·") {
+			left, right := strings.TrimSpace(raw[:cut.offset]), strings.TrimSpace(raw[cut.offset:])
+			if left == "" || right == "" || strings.HasSuffix(left, "·") || strings.HasPrefix(right, "·") {
 				continue
 			}
-			a, errA := measure(left)
-			b, errB := measure(right)
-			if errA != nil || errB != nil || a > maxWidth || b > maxWidth {
+			a, ea := measure(left)
+			b, eb := measure(right)
+			if ea != nil || eb != nil || a > maxWidth || b > maxWidth {
 				continue
 			}
 			score := math.Abs(float64(a - b))
@@ -142,21 +184,4 @@ func wrapParagraph(raw string, maxWidth int, measure func(string) (int, error), 
 		lines = best
 	}
 	return lines, nil
-}
-
-// breakInsidePhrase identifies illegal word boundaries for agent-supplied
-// semantic units, without assuming Western scripts or splitting glyph clusters.
-func breakInsidePhrase(text []rune, position int, phrases []string) bool {
-	for _, phrase := range phrases {
-		if phrase == "" {
-			continue
-		}
-		needle := []rune(phrase)
-		for start := 0; start+len(needle) <= len(text); start++ {
-			if start < position && position < start+len(needle) && string(text[start:start+len(needle)]) == phrase {
-				return true
-			}
-		}
-	}
-	return false
 }

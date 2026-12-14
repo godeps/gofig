@@ -17,6 +17,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rivo/uniseg"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
@@ -383,17 +384,13 @@ func (c *Catalog) DrawLine(dst draw.Image, s string, dot fixed.Point26_6, size f
 	return nil
 }
 
+// clusters uses Unicode extended grapheme boundaries; this is segmentation,
+// not full shaping. Measurement and drawing use the same segmentation.
 func clusters(s string) [][]rune {
 	var out [][]rune
-	var prevZWJ bool
-	for _, r := range s {
-		join := unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Me, r) || r == '\u200d' || r == '\ufe0f' || prevZWJ
-		if join && len(out) > 0 {
-			out[len(out)-1] = append(out[len(out)-1], r)
-		} else {
-			out = append(out, []rune{r})
-		}
-		prevZWJ = r == '\u200d'
+	g := uniseg.NewGraphemes(s)
+	for g.Next() {
+		out = append(out, g.Runes())
 	}
 	return out
 }

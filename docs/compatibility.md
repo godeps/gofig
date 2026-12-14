@@ -10,4 +10,10 @@ The initial release targets the FIG operations and headless design tools consume
 | Preview/export | Prepared bundles, progressive page objects, PNG/JPEG/WebP rendering, layout and FigJam geometry. |
 | Remote canvas | Bounded `Canvas/Edit` gRPC stream, chunked assets, tools, preview, finish, cancellation and mTLS. |
 
-The parity suite includes Gold Preview, Material 3, slots, variable overrides, path text, FigJam and large-document fixtures. Unsupported operations must return explicit errors and preserve the original source. The full upstream desktop RPC, undo/history UX, PDF/SVG/HTML exports, JavaScript `eval` semantics and plugin API are outside the initial SDK contract until separately implemented and tested.
+The parity suite includes Gold Preview, Material 3, slots, variable overrides, path text, FigJam and large-document fixtures. Unsupported operations must return explicit errors and preserve the original source. The full upstream desktop RPC, undo/history UX, full FIG PDF/SVG/HTML exports, JavaScript `eval` semantics and plugin API are outside the initial SDK contract until separately implemented and tested.
+
+
+The independently editable native subset now has scoped SVG, static HTML/CSS
+and vector PDF exports, with explicit limitations; this does not establish
+arbitrary FIG visual export or format round-trip fidelity. See
+[visual export](visual-export.md).

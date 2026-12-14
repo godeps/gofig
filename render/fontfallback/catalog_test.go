@@ -172,3 +172,12 @@ func TestOversizeFontRejectedBeforeReading(t *testing.T) {
 		t.Fatal("oversize font accepted")
 	}
 }
+
+func TestExtendedGraphemeSegmentation(t *testing.T) {
+	for _, source := range []string{"a\u0301", "🇨🇳", "👩‍💻", "👍🏽"} {
+		got := clusters(source)
+		if len(got) != 1 || string(got[0]) != source {
+			t.Fatalf("split extended grapheme %q: %v", source, got)
+		}
+	}
+}

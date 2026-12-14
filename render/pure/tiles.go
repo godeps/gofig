@@ -1,0 +1,256 @@
+package pure
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"image"
+	"math"
+
+	"github.com/godeps/gofig/render"
+	"github.com/godeps/gofig/render/fontfallback"
+)
+
+// TileUpdate contains independent PNG source-replacement rectangles. The
+// caller retains the previous canvas and applies every tile in the update.
+// Full replaces the complete canvas; no tiles means unchanged pixels.
+type TileUpdate struct {
+	Width, Height int
+	Full          bool
+	Tiles         []render.Patch
+}
+
+// TileSession retains only immutable draw keys, not an unbounded raster or
+// document cache. Calls and edits to its renderer must be serial. A dropped
+// update requires Reset. The restricted fast path supports flat integer
+// rectangles, axis-aligned images and regular text; complex scenes redraw.
+type TileSession struct {
+	renderer      *Renderer
+	size          int
+	width, height int
+	background    uint32
+	fonts         *fontfallback.Catalog
+	previous      []tileKey
+	valid         bool
+}
+
+type tileKey struct {
+	op                 render.Operation
+	bounds             image.Rectangle
+	transform          [6]float32
+	width, height      float32
+	argb               uint32
+	imageHash          [32]byte
+	imageFit           render.ImageFit
+	crop               [6]float32
+	hasCrop            bool
+	characters, family string
+	fontSize           float32
+	maxLines           int32
+}
+
+func NewTileSession(renderer *Renderer, tileSize int) (*TileSession, error) {
+	if renderer == nil || tileSize < 64 || tileSize > 1024 || tileSize&(tileSize-1) != 0 {
+		return nil, errors.New("invalid pure tile renderer or tile size")
+	}
+	return &TileSession{renderer: renderer, size: tileSize}, nil
+}
+func (s *TileSession) Reset() {
+	s.previous = nil
+	s.valid = false
+	s.fonts = nil
+	s.width = 0
+	s.height = 0
+}
+
+type byteSpan struct {
+	start *byte
+	size  int
+}
+
+func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
+	if len(f.Draws) > 20000 {
+		return nil, false, nil
+	}
+	keys := make([]tileKey, 0, len(f.Draws))
+	hashes := map[byteSpan][32]byte{}
+	textBytes := 0
+	var imagePixels int64
+	validatedImages := map[[32]byte]bool{}
+	canvas := image.Rect(0, 0, f.Width, f.Height)
+	for _, d := range f.Draws {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		if err := admit(d); err != nil {
+			return nil, false, nil
+		}
+		// The vector rasterizer's antialiasing may depend on the clipped
+		// surface origin. Keep curves/groups/paths outside the tile path.
+		if d.Op != render.Rectangle && d.Op != render.Image && d.Op != render.Text || d.Radius != 0 {
+			return nil, false, nil
+		}
+		b, e := rect(d)
+		if e != nil {
+			return nil, false, nil
+		}
+		for _, n := range []int{b.Min.X, b.Min.Y, b.Max.X, b.Max.Y} {
+			if math.Abs(float64(n)) > 1<<20 {
+				return nil, false, nil
+			}
+		}
+		k := tileKey{op: d.Op, bounds: b, transform: d.Transform, width: d.Width, height: d.Height, argb: d.ARGB}
+		switch d.Op {
+		case render.Image:
+			if len(d.Encoded) == 0 {
+				return nil, false, nil
+			}
+			span := byteSpan{&d.Encoded[0], len(d.Encoded)}
+			hash, ok := hashes[span]
+			if !ok {
+				hash = sha256.Sum256(d.Encoded)
+				hashes[span] = hash
+			}
+			k.imageHash = hash
+			if !b.Intersect(canvas).Empty() && !validatedImages[hash] {
+				cfg, _, err := image.DecodeConfig(bytes.NewReader(d.Encoded))
+				if err != nil {
+					return nil, false, err
+				}
+				pixels := int64(cfg.Width) * int64(cfg.Height)
+				if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 8192 || cfg.Height > 8192 || pixels > 16<<20 || imagePixels+pixels > 32<<20 {
+					return nil, false, errors.New("decoded image budget exceeded")
+				}
+				imagePixels += pixels
+				validatedImages[hash] = true
+			}
+			k.imageFit = d.ImageFit
+			if d.ImageCrop != nil {
+				k.hasCrop = true
+				k.crop = *d.ImageCrop
+			}
+		case render.Text:
+			textBytes += len(d.Characters) + len(d.FontFamily)
+			if textBytes > 4<<20 {
+				return nil, false, nil
+			}
+			k.characters = d.Characters
+			k.family = d.FontFamily
+			k.fontSize = d.FontSize
+			k.maxLines = d.MaxLines
+		}
+		keys = append(keys, k)
+	}
+	return keys, true, nil
+}
+
+// Render returns a complete replacement for a first frame, size/font/
+// background changes, unsupported complex drawing, or widely dirty frames.
+// Otherwise it rasterizes only affected tiles and their intersecting draws.
+// State is advanced only after the complete update has been encoded.
+func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, error) {
+	if s == nil || s.renderer == nil || s.size == 0 {
+		return TileUpdate{}, errors.New("tile session required")
+	}
+	if err := f.Validate(ctx); err != nil {
+		return TileUpdate{}, err
+	}
+	keys, eligible, err := tileKeys(ctx, f)
+	if err != nil {
+		return TileUpdate{}, err
+	}
+	result := TileUpdate{Width: f.Width, Height: f.Height}
+	remember := func() {
+		if !eligible {
+			s.Reset()
+			return
+		}
+		s.previous = keys
+		s.width = f.Width
+		s.height = f.Height
+		s.background = f.BackgroundARGB
+		s.fonts = s.renderer.Fonts
+		s.valid = true
+	}
+	canvas := image.Rect(0, 0, f.Width, f.Height)
+	full := func() (TileUpdate, error) {
+		png, err := s.renderer.PNG(ctx, f)
+		if err != nil {
+			return TileUpdate{}, err
+		}
+		remember()
+		result.Full = true
+		result.Tiles = []render.Patch{{Rect: canvas, PNG: png, Full: true, Draws: len(f.Draws)}}
+		return result, nil
+	}
+	if !eligible || !s.valid || s.width != f.Width || s.height != f.Height || s.background != f.BackgroundARGB ||
+		s.fonts != s.renderer.Fonts || len(s.previous) != len(keys) {
+		return full()
+	}
+	cols := (f.Width + s.size - 1) / s.size
+	rows := (f.Height + s.size - 1) / s.size
+	dirty := make([]bool, cols*rows)
+	count := 0
+	mark := func(b image.Rectangle) {
+		b = b.Intersect(canvas)
+		if b.Empty() {
+			return
+		}
+		for y := b.Min.Y / s.size; y <= (b.Max.Y-1)/s.size; y++ {
+			for x := b.Min.X / s.size; x <= (b.Max.X-1)/s.size; x++ {
+				i := y*cols + x
+				if !dirty[i] {
+					dirty[i] = true
+					count++
+				}
+			}
+		}
+	}
+	for i, k := range keys {
+		if err := ctx.Err(); err != nil {
+			return TileUpdate{}, err
+		}
+		if k != s.previous[i] {
+			mark(k.bounds)
+			mark(s.previous[i].bounds)
+		}
+	}
+	if count == 0 {
+		remember()
+		return result, nil
+	}
+	if count*2 > len(dirty) {
+		return full()
+	}
+	for i, changed := range dirty {
+		if !changed {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return TileUpdate{}, err
+		}
+		x, y := (i%cols)*s.size, (i/cols)*s.size
+		region := image.Rect(x, y, min(x+s.size, f.Width), min(y+s.size, f.Height))
+		tile := render.Frame{Width: region.Dx(), Height: region.Dy(), BackgroundARGB: f.BackgroundARGB}
+		for j, k := range keys {
+			if k.bounds.Intersect(region).Empty() {
+				continue
+			}
+			d := f.Draws[j]
+			d.Transform[2] -= float32(region.Min.X)
+			d.Transform[5] -= float32(region.Min.Y)
+			tile.Draws = append(tile.Draws, d)
+		}
+		png, err := s.renderer.PNG(ctx, tile)
+		if err != nil {
+			return TileUpdate{}, err
+		}
+		result.Tiles = append(result.Tiles, render.Patch{Rect: region, PNG: png, Draws: len(tile.Draws)})
+	}
+	if err := ctx.Err(); err != nil {
+		return TileUpdate{}, err
+	}
+	remember()
+	return result, nil
+}

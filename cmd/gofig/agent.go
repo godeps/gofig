@@ -17,6 +17,8 @@ import (
 	"github.com/godeps/gofig"
 	"github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/design"
+	"github.com/godeps/gofig/design/scene"
+	"github.com/godeps/gofig/design/visualexport"
 	"github.com/godeps/gofig/operations"
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/pure"
@@ -80,7 +82,7 @@ func agentCommand(ctx context.Context, cmd string, args []string, out, stderr io
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			code = "cancelled"
 		}
-		if errors.Is(err, render.ErrUnavailable) || errors.Is(err, pure.ErrUnsupported) {
+		if errors.Is(err, render.ErrUnavailable) || errors.Is(err, pure.ErrUnsupported) || errors.Is(err, scene.ErrUnsupported) || errors.Is(err, visualexport.ErrUnsupported) {
 			code = "unsupported"
 		}
 		if errors.Is(err, os.ErrExist) {
@@ -126,13 +128,15 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeArchiveVersions"] = []int{1, 2, 3}
 		result["nativeFormatExperimental"] = true
 		result["nativeModelTypes"] = []string{"PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT"}
-		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "native render uses derived in-memory FIG model", "native font weight editing not yet supported"}
+		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "compatibility-backed native rendering uses derived FIG model; independent native rendering defaults to direct scene projection", "native font weight editing not yet supported"}
 		result["operations"] = names
 		result["nativeRenderer"] = nativeBuild
 		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true // default backend, retained for older clients
 		result["pureRenderer"] = true
 		result["renderBackends"] = []string{"native", "pure"}
+		result["nativeProjections"] = []string{"auto", "direct", "fig"}
+		result["visualExportFormats"] = []string{"svg", "html", "pdf"}
 		result["lookupValidationScopes"] = []string{"fig-structure-and-selected-layer", "gofig-selected-record"}
 		result["experimentalCompactFIG"] = true
 	default:
@@ -516,6 +520,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	idText := f.String("id", "", "node ID")
 	dest := f.String("output", "", "new PNG")
 	backend := f.String("backend", "native", "native or pure (restricted preview)")
+	projection := f.String("projection", "auto", "auto, direct or fig (native source projection)")
 	x := f.Float64("x", 0, "viewport x")
 	y := f.Float64("y", 0, "viewport y")
 	w := f.Float64("width", 0, "viewport width")
@@ -526,6 +531,9 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	f.Var(&fonts, "font", "absolute/local font file; repeat for fallback")
 	if err := parseFlags(f, args); err != nil {
 		return err
+	}
+	if *projection != "auto" && *projection != "direct" && *projection != "fig" {
+		return agentErr("invalid_arguments", errors.New("unknown projection"))
 	}
 	if *backend != "native" && *backend != "pure" {
 		return agentErr("invalid_arguments", errors.New("unknown render backend"))
@@ -540,7 +548,10 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 		if *compact {
 			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
 		}
-		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, *backend, out)
+		return renderNative(ctx, *input, *idText, *dest, fig.Viewport{Bounds: fig.Bounds{X: float32(*x), Y: float32(*y), Width: float32(*w), Height: float32(*h)}, Width: *pw, Height: *ph}, fonts, *backend, *projection, out)
+	}
+	if *projection == "direct" {
+		return agentErr("invalid_arguments", errors.New("direct projection requires independent native input"))
 	}
 	doc, src, err := openAgent(ctx, *input, *compact)
 	if err != nil {

@@ -6,3 +6,5 @@
 - **Yoga**: native layout links the OpenPencil Yoga fork at commit `d96884e7105fdef998a64a89f1d3cf775eb38efd`. MIT License; see [LICENSES/Yoga-MIT.txt](LICENSES/Yoga-MIT.txt). The build script pins the source archive hash.
 - **Fonts in testdata**: Inter, Caveat, Noto Naskh Arabic, Noto Sans Symbols and OpenPencilEmojiMetrics retain their upstream OFL license notices alongside the assets. They are test fixtures, not required runtime assets.
 - **Go modules**: third-party Go dependencies and exact versions are recorded in `go.mod` and `go.sum`; each dependency retains its own license.
+
+- **uniseg**: Unicode grapheme and line segmentation, v0.4.7, MIT License; see [LICENSES/Uniseg-MIT.txt](LICENSES/Uniseg-MIT.txt).
