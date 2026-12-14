@@ -6,6 +6,8 @@ import (
 
 	figcodec "github.com/godeps/gofig/codec"
 	"github.com/godeps/gofig/prepare"
+	"github.com/godeps/gofig/preview"
+	"github.com/godeps/gofig/render"
 )
 
 // Edit applies an atomic in-memory transaction. Do not retain the draft after
@@ -57,4 +59,27 @@ func (d *Document) SetTextTypography(ctx context.Context, id ID, size, weight *f
 // CheckCompatibility validates the editable document against the existing compatibility contract.
 func (d *Document) CheckCompatibility(ctx context.Context) error {
 	return prepare.CheckCompatibility(ctx, d.model)
+}
+
+// CompatibilityOptions selects an explicit FIG validation profile. Large
+// enables the existing large-scene budget. Renderer optionally verifies
+// actual native drawing instructions for placed content that cannot be
+// admitted statically. The caller owns the renderer and its font catalog.
+type CompatibilityOptions struct {
+	Large    bool
+	Renderer *render.Renderer
+}
+
+// CheckCompatibilityWithOptions checks the selected FIG roots, or all
+// public pages if roots are omitted. It never changes source records.
+// The default remains the original static, ordinary-budget check.
+func (d *Document) CheckCompatibilityWithOptions(ctx context.Context, opts CompatibilityOptions, roots ...ID) error {
+	if d == nil || d.model == nil {
+		return errors.New("FIG document required")
+	}
+	options := prepare.CompatibilityOptions{Large: opts.Large}
+	if opts.Renderer != nil {
+		options.Drawing = preview.NewLayoutView(d.model, opts.Renderer).CheckInstanceDrawing
+	}
+	return prepare.CheckCompatibilityWithOptions(ctx, d.model, options, roots...)
 }

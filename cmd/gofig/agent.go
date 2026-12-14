@@ -58,6 +58,8 @@ func agentCommand(ctx context.Context, cmd string, args []string, out, stderr io
 			cmd = "inspect"
 		}
 		err = queryAgent(ctx, cmd, args, out, stderr)
+	case "prepare":
+		err = prepareAgent(ctx, args, out, stderr)
 	case "analyze":
 		err = analyzeAgent(ctx, args, out, stderr)
 	case "apply":
@@ -134,7 +136,12 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeAppearanceExtension"] = "gofig.appearance/v1"
 		result["nativeResourceExtensions"] = []string{"gofig.layout/v1", "gofig.variables/v1", "gofig.bindings/v1", "gofig.component/v1", "gofig.typography/v1", "gofig.variable-modes/v1"}
 		result["nativeRenderer"] = nativeBuild
-		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
+		result["figValidationProfiles"] = []string{"static", "large-static"}
+		if nativeBuild {
+			result["figValidationProfiles"] = append(result["figValidationProfiles"].([]string), "native-drawing", "large-native-drawing")
+		}
+		result["preparedBundleProfiles"] = []string{"ordinary", "large", "compact"}
+		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "prepare", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true // default backend, retained for older clients
 		result["pureRenderer"] = true
 		result["renderBackends"] = []string{"skia", "raster", "native", "pure"}
@@ -246,6 +253,12 @@ func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.W
 	offset := f.Int("offset", 0, "matching record offset")
 	depth := f.Int("depth", 8, "tree depth (0..256)")
 	revision := f.Bool("revision", false, "include source revision")
+	var large bool
+	var fonts fontList
+	if cmd == "validate" {
+		f.BoolVar(&large, "large", false, "use bounded large-scene admission for FIG")
+		f.Var(&fonts, "font", "verify native drawing with explicit local fonts; repeat")
+	}
 	if err := parseFlags(f, args); err != nil {
 		return err
 	}
@@ -253,8 +266,8 @@ func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.W
 		return agentErr("invalid_arguments", errors.New("invalid query bounds"))
 	}
 	if nativePath(*input) {
-		if *compact {
-			return agentErr("invalid_arguments", errors.New("--compact is a FIG-only option"))
+		if *compact || large || len(fonts) > 0 {
+			return agentErr("invalid_arguments", errors.New("--compact, --large and validation --font are FIG-only options"))
 		}
 		return queryNative(ctx, cmd, *input, *idText, *name, *kind, *limit, *offset, *depth, *revision, out)
 	}
@@ -264,10 +277,39 @@ func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.W
 	}
 	defer src.Close()
 	if cmd == "validate" {
-		if e := doc.CheckCompatibility(ctx); e != nil {
+		options := fig.CompatibilityOptions{Large: large}
+		profile := "static"
+		var roots []fig.ID
+		if *idText != "" {
+			id, e := fig.ParseID(*idText)
+			if e != nil {
+				return agentErr("invalid_arguments", e)
+			}
+			roots = append(roots, id)
+		}
+		if len(fonts) > 0 {
+			if !nativeBuild {
+				return agentErr("unsupported", errors.New("validation --font requires a gofig_native build"))
+			}
+			renderer, e := render.NewRenderer(fonts)
+			if e != nil {
+				return e
+			}
+			defer renderer.Close()
+			options.Renderer = renderer
+			profile = "native-drawing"
+		}
+		if large {
+			profile = "large-" + profile
+		}
+		if e := doc.CheckCompatibilityWithOptions(ctx, options, roots...); e != nil {
 			return agentErr("compatibility_failed", e)
 		}
-		return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "nodeCount": doc.NodeCount()})
+		result := map[string]any{"schemaVersion": 1, "ok": true, "nodeCount": doc.NodeCount(), "validationProfile": profile}
+		if len(roots) > 0 {
+			result["rootID"] = roots[0].String()
+		}
+		return writeJSON(out, result)
 	}
 	results := make([]layerSummary, 0, min(*limit, 128))
 	matched := 0

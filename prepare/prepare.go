@@ -33,13 +33,35 @@ func CheckCompatibilityFor(ctx context.Context, doc *figcodec.Document, roots ..
 
 // CheckCompatibilityWithDrawing 在有原生引擎时验证所选范围内每个实际放置的绘制指令。
 // 单独准备审阅包的调用者仍可使用不依赖字体与渲染器的静态检查。
-func CheckCompatibilityWithDrawing(ctx context.Context, doc *figcodec.Document, check func(context.Context, figcodec.ID) error, roots ...figcodec.ID) (err error) {
+func CheckCompatibilityWithDrawing(ctx context.Context, doc *figcodec.Document, check func(context.Context, figcodec.ID) error, roots ...figcodec.ID) error {
+	return CheckCompatibilityWithOptions(ctx, doc, CompatibilityOptions{Drawing: check}, roots...)
+}
+
+// CompatibilityOptions explicitly selects the bounded admission profile.
+// Large enables the existing large-scene node budget and disk-backed stage;
+// it does not relax any native drawing or semantic checks. Drawing is the
+// actual placement checker supplied by a native renderer/layout view.
+type CompatibilityOptions struct {
+	Large   bool
+	Drawing func(context.Context, figcodec.ID) error
+}
+
+// CheckCompatibilityWithOptions checks all public pages or explicitly
+// selected roots, without publishing a review bundle or modifying the
+// source. The default profile is identical to CheckCompatibility.
+func CheckCompatibilityWithOptions(ctx context.Context, doc *figcodec.Document, opts CompatibilityOptions, roots ...figcodec.ID) (err error) {
+	if doc == nil {
+		return errors.New("FIG document required")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	doc, err = doc.ResolvedBooleanEdits(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	var stage *projectionStage
-	if doc.NodeCount() >= stageAtSourceRecords {
+	if opts.Large || doc.NodeCount() >= stageAtSourceRecords {
 		stage, err = startProjectionStage(os.TempDir())
 		if err != nil {
 			return err
@@ -53,7 +75,7 @@ func CheckCompatibilityWithDrawing(ctx context.Context, doc *figcodec.Document, 
 			}
 		}()
 	}
-	_, err = projectScopedScene(ctx, doc, stage, true, false, check, roots...)
+	_, err = projectScopedScene(ctx, doc, stage, true, opts.Large, opts.Drawing, roots...)
 	return err
 }
 
