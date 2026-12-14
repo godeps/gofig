@@ -34,3 +34,17 @@ native-to-FIG component/variable authoring equivalence remain outside the
 independent subset. The compatibility-backed route preserves original
 source records rather than silently dropping those features. Official
 editor import/edit/save is a separate, not-yet-verified check.
+
+
+## FIG admission profiles
+
+Ordinary static validation is conservative when a placement requires a real
+font, layout or drawing check. The native-drawing profile supplies an
+actual Skia/Yoga LayoutView placement checker using explicit local fonts.
+Large admission uses the already defined 1.2-million-node scene budget
+and disk-backed projection stage, with the same semantic and placement
+checks as ordinary admission. It does not disable validation or convert
+a drawing-dependent failure into a success. Source and per-object limits
+remain in force. The distributed CLI exposes these profiles explicitly,
+and its separate prepare command invokes the existing ordinary, large and
+compact review bundle protocols. No prepared parser version changes.

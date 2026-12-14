@@ -98,6 +98,12 @@ CGO_ENABLED=0 go build -o bin/gofig-converter ./cmd/gofig-converter
 bin/gofig-converter --input /absolute/path/source.fig --output /absolute/path/empty-output-dir
 ```
 
+The same prepared-review operation is available in the main distributed CLI:
+
+```sh
+gofig prepare --input input.fig --output review-directory --large
+```
+
 Use `--compact` for a compact first-page review bundle or `--large` for the separate large-document bundle protocol. The default output is the standard prepared bundle. The prepared-bundle schema identifiers and the `peek.canvas.v1` gRPC wire package are intentionally retained for compatibility with existing Peek deployments and stored artifacts; these are protocol names, not Go module dependencies.
 
 ## Native renderer and canvas service
@@ -299,3 +305,25 @@ the opt-in V3 range-indexed archive. `Document.NewLayoutSession` reuses
 proven local layout islands; `render.NewPixelDeltaSession` emits exact
 changed pixels for complex frames after full rasterization. All retain
 conservative fallbacks. See [performance and scope](docs/performance/long-session-and-incremental.md).
+
+
+### Explicit FIG compatibility checks
+
+`gofig validate --input input.fig` retains the ordinary static compatibility
+check. Add `--large` to select the existing bounded large-scene admission
+profile. In a Skia/Yoga native build, repeat `--font /path/to/font.ttf` to
+check real drawing instructions for placements that require native rendering.
+An optional `--id session:local` limits FIG validation to a selected root
+and its dependencies. The response names the actual validation profile.
+Pure Go builds reject native validation flags rather than silently accepting
+drawing-dependent content.
+
+```sh
+gofig validate --input input.fig --large --font /path/to/local-font.ttf
+```
+
+SDK callers use `Document.CheckCompatibilityWithOptions` with
+`fig.CompatibilityOptions{Large:true, Renderer:renderer}`. The caller owns
+the optional native renderer. The ordinary API remains unchanged.
+Prepared bundles are review-only, with their own size and semantic limits;
+successful preparation is not a claim of native editing compatibility.
