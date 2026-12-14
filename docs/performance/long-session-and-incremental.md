@@ -135,3 +135,31 @@ builds and Linux amd64 execution passed at ec279e0; indexed CLI
 pack/lookup/validate/unpack passed. Other-platform runtime acceptance,
 general partial rasterization and broad default-path performance gates
 are not claimed complete.
+
+## 100,000 distinct renames on NuxtUI (2026-12-14)
+
+On MyServer, Go 1.27.4, GOMAXPROCS=4, CGO disabled, resource/export candidate
+ffd50e2 (identical tested tree merged as 2981fee), the opt-in compact
+model executed 100,000 distinct actual source record renames on the
+315,274-node NuxtUI fixture. SHA-256:
+add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361.
+The editor called RecompactIfNeeded after every edit with a 4,096-entry
+budget. Twenty-four compactions occurred. All 100,000 names were checked
+both in memory and after writing a separate FIG and reopening with
+ordinary Open. The original input was unchanged.
+
+The complete edit, validation, save and reopen interval took 16.84 s
+(excludes initial Open); total process wall time was 19.77 s. Post-GC
+HeapAlloc at 0 and 100,000 edits was 443,776,584 and 521,141,344 bytes
+(+17.4%), respectively; retained edited raw records explain some of this
+growth. Final overlay contained 1,696 records; sampled maximum was 3,984.
+Process peak RSS was 1,140,448 KiB including compaction, serialization and
+two live documents during reopen. This verifies the declared summary
+overlay policy and correctness, not a hard heap/RSS cap, nor arbitrary
+100,000 structural edits. A compact model is opt-in; the default Open
+target remains separate.
+
+Reproduce with `CGO_ENABLED=0 go build -o /tmp/longedit ./scripts/bench/longedit`,
+then `GOMAXPROCS=4 /usr/bin/time -v /tmp/longedit testdata/fixtures/nuxtui.fig`.
+The helper writes only a temporary output and deletes it on completion.
+Raw samples: [v1-local-100k-renames.log](raw/v1-local-100k-renames.log).

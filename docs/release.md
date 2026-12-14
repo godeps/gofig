@@ -36,3 +36,18 @@ available local runtime is marked not tested; cross compilation is
 build-only. Official Figma editor evidence cannot be replaced by opening
 a file in GoFig. Local-only execution does not change measured performance
 targets or imply arbitrary feature compatibility.
+
+For the costly ordinary (non-native-tagged) race suite, use the local
+runner with required large fixtures:
+
+```sh
+python3 scripts/test-local-race.py --require-large-fixtures \
+  --output /absolute/path/to/empty-local-results
+```
+
+It compiles the prepare race test binary, enumerates all its Test names,
+runs every other package and runs disjoint prepare shards with independent
+logs and timeouts. The plan and individual exit codes are retained.
+`--plan-only` checks compilation and enumeration, but is not a test pass.
+This does not run native-tagged race tests or imply any other platform
+runtime has been verified.

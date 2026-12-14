@@ -1,0 +1,35 @@
+{"compactions":0,"edits":0,"heapBytes":443776584,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":0,"ColdRows":315274,"OverlayEntries":0,"Tombstones":0}}
+{"compactions":2,"edits":10000,"heapBytes":450500176,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":1808,"ColdRows":315274,"OverlayEntries":1808,"Tombstones":0}}
+{"compactions":4,"edits":20000,"heapBytes":457660608,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":3616,"ColdRows":315274,"OverlayEntries":3616,"Tombstones":0}}
+{"compactions":7,"edits":30000,"heapBytes":460988264,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":1328,"ColdRows":315274,"OverlayEntries":1328,"Tombstones":0}}
+{"compactions":9,"edits":40000,"heapBytes":468434240,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":3136,"ColdRows":315274,"OverlayEntries":3136,"Tombstones":0}}
+{"compactions":12,"edits":50000,"heapBytes":472738152,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":848,"ColdRows":315274,"OverlayEntries":848,"Tombstones":0}}
+{"compactions":14,"edits":60000,"heapBytes":482023160,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":2656,"ColdRows":315274,"OverlayEntries":2656,"Tombstones":0}}
+{"compactions":17,"edits":70000,"heapBytes":489218368,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":368,"ColdRows":315274,"OverlayEntries":368,"Tombstones":0}}
+{"compactions":19,"edits":80000,"heapBytes":500320696,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":2176,"ColdRows":315274,"OverlayEntries":2176,"Tombstones":0}}
+{"compactions":21,"edits":90000,"heapBytes":512624512,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":3984,"ColdRows":315274,"OverlayEntries":3984,"Tombstones":0}}
+{"compactions":24,"edits":100000,"heapBytes":521141344,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":1696,"ColdRows":315274,"OverlayEntries":1696,"Tombstones":0}}
+LONG_EDIT_OK edits=100000 compactions=24 elapsed=16.837486761s fixtureBytes=85671218 outputBytes=85990140
+	Command being timed: "/data/go-tmp/gofig-v1-longedit/longedit testdata/fixtures/nuxtui.fig"
+	User time (seconds): 24.74
+	System time (seconds): 2.67
+	Percent of CPU this job got: 138%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:19.77
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 1140448
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 840211
+	Voluntary context switches: 20057
+	Involuntary context switches: 142
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 201328
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
