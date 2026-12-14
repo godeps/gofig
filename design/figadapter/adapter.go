@@ -66,13 +66,30 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 	if e != nil {
 		return nil, report, e
 	}
-	for _, loss := range view.Losses() {
+	var components *literalComponentPlan
+	losses := view.Losses()
+	for _, loss := range losses {
+		if loss.Extension == design.ComponentExtension {
+			components, e = planLiteralComponents(ctx, source, view)
+			if e != nil {
+				return nil, report, e
+			}
+			break
+		}
+	}
+	for _, loss := range losses {
+		if components != nil && loss.Extension == design.ComponentExtension {
+			continue
+		}
 		report.add(loss.NodeID, "extensions."+loss.Extension, "native resource will be materialized as independent FIG layers or values")
 	}
 	if report.LossCount > 0 && !allowLoss {
 		return nil, report, ErrLoss
 	}
 	index := view.ChildIndex()
+	if components != nil {
+		index = components.index
+	}
 	pages := index[""]
 	out, e := codec.NewDocument(ctx, pages[0].Name)
 	if e != nil {
@@ -220,6 +237,11 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 			return nil, report, e
 		}
 	}
+	if components != nil {
+		if e := components.write(ctx, out, report.IDMapping); e != nil {
+			return nil, report, e
+		}
+	}
 	if len(report.Losses) > 0 && !allowLoss {
 		return nil, report, ErrLoss
 	}
@@ -232,6 +254,9 @@ func identity(seed string) string {
 func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, report *Report) error {
 	basic := map[string]bool{"guid": true, "phase": true, "type": true, "name": true, "visible": true, "parentIndex": true, "size": true, "transform": true, "fontSize": true}
 	n, _ := source.Node(id)
+	if n.Kind == "INSTANCE" {
+		return nil
+	}
 	return source.VisitFields(ctx, id, func(f *kiwi.Field, raw []byte) error {
 		if n.Kind != "DOCUMENT" && n.Kind != "CANVAS" {
 			switch f.Name {
@@ -517,6 +542,7 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 	assets := map[string][]byte{}
 	usedImages := map[string]bool{}
 	gridChildren := map[codec.ID]codec.GridItemRecord{}
+	savedInstanceBounds := map[string][2]float32{}
 	var walk func(codec.ID, string, int64) error
 	walk = func(id codec.ID, parent string, order int64) error {
 		if e := ctx.Err(); e != nil {
@@ -527,6 +553,10 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			return errors.New("missing FIG layer")
 		}
 		kind := n.Kind
+		isDefinition, isInstance := kind == "SYMBOL", kind == "INSTANCE"
+		if isDefinition || isInstance {
+			kind = "FRAME"
+		}
 		if kind == "CANVAS" {
 			kind = "PAGE"
 			if n.Internal {
@@ -551,6 +581,27 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			return e
 		}
 		target.Extensions = map[string]jsontext.Value{"figOrigin": origin}
+		if isInstance {
+			c, e := readLiteralComponent(ctx, source, n, sourceSHA256)
+			if e != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if errors.Is(e, kiwi.ErrLimit) || errors.Is(e, io.ErrUnexpectedEOF) {
+					return e
+				}
+				report.add(id.String(), "component", e.Error())
+				delete(report.IDMapping, id.String())
+				return nil
+			}
+			target.X, target.Y = n.Transform[2], n.Transform[5]
+			if e = target.SetComponent(c); e != nil {
+				return e
+			}
+			savedInstanceBounds[key] = [2]float32{n.Width, n.Height}
+			nodes = append(nodes, target)
+			return nil
+		}
 		if kind != "PAGE" {
 			target.X, target.Y, target.Width, target.Height = n.Transform[2], n.Transform[5], n.Width, n.Height
 			if n.Transform[0] != 1 || n.Transform[1] != 0 || n.Transform[3] != 0 || n.Transform[4] != 1 {
@@ -578,7 +629,11 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			if n.Locked || n.IsMask || n.HasSymbol || n.ComponentSet {
 				report.add(id.String(), "nodeSemantics", "lock/mask/component semantics not mapped")
 			}
-			layout, layoutErr := nativeStack(n)
+			layoutNode := n
+			if isDefinition {
+				layoutNode.Kind = "FRAME"
+			}
+			layout, layoutErr := nativeStack(layoutNode)
 			if layoutErr == nil && n.Stack.Direction == "GRID" {
 				var g codec.GridLayout
 				var children map[codec.ID]codec.GridItemRecord
@@ -708,6 +763,11 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 		} else if !n.Visible || n.Opacity != 1 || n.Radius != 0 || n.ClipsContent {
 			report.add(id.String(), "appearance", "page appearance not mapped")
 		}
+		if isDefinition {
+			if e := target.SetComponent(design.Component{Definition: true}); e != nil {
+				return e
+			}
+		}
 		nodes = append(nodes, target)
 		for i, child := range n.Children {
 			if kind != "PAGE" && kind != "FRAME" && kind != "GROUP" {
@@ -755,8 +815,25 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			return nil, report, errors.New("missing imported layout node")
 		}
 		difference := func(a, b float32) bool { return a-b > 0.01 || b-a > 0.01 }
-		if difference(n.X, effective.X) || difference(n.Y, effective.Y) || difference(n.Width, effective.Width) || difference(n.Height, effective.Height) {
+		width, height := n.Width, n.Height
+		if bounds, ok := savedInstanceBounds[n.ID]; ok {
+			width, height = bounds[0], bounds[1]
+		}
+		if difference(n.X, effective.X) || difference(n.Y, effective.Y) || difference(width, effective.Width) || difference(height, effective.Height) {
 			report.add(n.ID, "layout.geometry", "stored FIG layout differs from portable evaluation")
+		}
+	}
+	hasComponents := len(savedInstanceBounds) > 0
+	for _, n := range nodes {
+		hasComponents = hasComponents || n.Extensions[design.ComponentExtension] != nil
+	}
+	if hasComponents {
+		plan, e := planLiteralComponents(ctx, result, view)
+		if e != nil {
+			return nil, report, e
+		}
+		if plan == nil {
+			report.add("", "components", "component scope exceeds the independently editable fixed literal subset")
 		}
 	}
 	if report.LossCount > 0 && !allowLoss {

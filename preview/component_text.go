@@ -239,7 +239,11 @@ func (b *frameBuilder) drawOccurrenceText(ctx context.Context, node figcodec.Nod
 		}
 	}
 	if metrics == nil && placedLiteralOverride && !propertyText && !textChanged && !occurrence.TextChanged {
-		handled, err := b.drawLiveOccurrenceInlineText(ctx, node, transform, source, paints, occurrence, scope)
+		handled, err := b.drawLivePlainOccurrenceText(ctx, node, transform, source, paints, occurrence, scope)
+		if handled || err != nil {
+			return handled, err
+		}
+		handled, err = b.drawLiveOccurrenceInlineText(ctx, node, transform, source, paints, occurrence, scope)
 		if handled || err != nil {
 			return handled, err
 		}
