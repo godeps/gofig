@@ -2,6 +2,7 @@ package textshape
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -128,5 +129,34 @@ func TestMixedBidiRichTextAndWrap(t *testing.T) {
 	d.TextRuns = []render.TextRun{{End: 1, FontFamily: "Inter", FontSize: 24, FontWeight: 400}, {End: len(d.Characters), FontFamily: "Inter", FontSize: 24, FontWeight: 400}}
 	if _, e = c.Layout(t.Context(), d, 400, 120, 1); e == nil {
 		t.Fatal("grapheme split was accepted")
+	}
+}
+
+func TestConcurrentShapingAndStableClip(t *testing.T) {
+	c := fonts(t)
+	d := textDraw("office العربية")
+	want, err := c.Layout(t.Context(), d, 400, 120, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := paint(t, want)
+	for i := 0; i < 4; i++ {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			got, e := c.Layout(t.Context(), d, 400, 120, 1)
+			if e != nil {
+				t.Fatal(e)
+			}
+			im := image.NewRGBA(image.Rect(0, 0, 400, 120))
+			for x := 0; x < 400; x += 64 {
+				r := image.Rect(x, 0, min(x+64, 400), 120)
+				if e = got.Paint(t.Context(), im.SubImage(r).(*image.RGBA), image.Point{}); e != nil {
+					t.Fatal(e)
+				}
+			}
+			if !bytes.Equal(full.Pix, im.Pix) {
+				t.Fatal("clip changed coverage")
+			}
+		})
 	}
 }

@@ -50,9 +50,10 @@ not persistent revision storage or a full FIG history engine.
 ## Independent native resources
 
 The following native-only operations replace whole typed declarations:
-`set-layout`, `set-variables`, `set-bindings`, `set-component` and
-`set-text-format`. Their values are respectively `layout`, `variables`,
-`bindings`, `component` and `typography`. The same optional fields are
+`set-layout`, `set-variables`, `set-variable-modes`, `set-bindings`,
+`set-component` and `set-text-format`. Their values are respectively
+`layout`, `variables`, `variableModes`, `bindings`, `component`
+and `typography`. The same optional fields are
 accepted by native `add`. FIG and source-backed native editing retain their
 existing supported scope. Batch validation checks resulting references,
 layout, overrides and text ranges before commit. See

@@ -162,3 +162,43 @@ func TestNativeResourceBatch(t *testing.T) {
 		t.Fatal("dangling resource not rolled back", err)
 	}
 }
+
+func TestNativeVariableModeOperation(t *testing.T) {
+	ctx := t.Context()
+	d, err := design.New("Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := d.Pages()[0].ID
+	base := float32(10)
+	dark := float32(20)
+	vars := design.Variables{"size": {Number: &base}}
+	modes := design.VariableModes{Active: "dark", Modes: map[string]design.Variables{"dark": {"size": {Number: &dark}}}}
+	ops := []Operation{
+		{Op: "set-variables", ID: page, Variables: &vars},
+		{Op: "set-variable-modes", ID: page, VariableModes: &modes},
+		{Op: "add", Kind: "RECTANGLE", Parent: page, Ref: "rect", Width: ptr(float32(1)), Height: ptr(float32(1)), Bindings: &design.Bindings{"width": {Page: page, Name: "size"}}},
+	}
+	res, err := ApplyNative(ctx, d, ops, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := d.ResolveNative(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, ok := v.Node(res.Refs["rect"])
+	if !ok || n.Width != 20 {
+		t.Fatal("mode was not applied", n)
+	}
+	if err = Validate(Operation{Op: "set-variable-modes", ID: page}); err == nil {
+		t.Fatal("missing value accepted")
+	}
+	f, err := fig.New(ctx, "Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ApplyFIG(ctx, f, []Operation{{Op: "set-variable-modes", ID: "$page", VariableModes: &modes}}, Options{}); !errors.Is(err, ErrUnsupported) {
+		t.Fatal("FIG accepted native mode operation", err)
+	}
+}

@@ -93,25 +93,47 @@ func TestSVGAndHTML(t *testing.T) {
 	}
 }
 
-func TestGroupedAppearanceFailsBeforePublication(t *testing.T) {
-	d, err := design.New("Page")
+func TestGroupedAppearanceExports(t *testing.T) {
+	d, o := groupedFixture(t)
+	before, err := d.Revision(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := design.Node{Parent: d.Pages()[0].ID, Type: "FRAME", Width: 60, Height: 60, Fill: &design.Color{R: 1, A: 1}}
-	alpha := float32(.5)
-	if err = n.SetAppearance(design.Appearance{Opacity: &alpha}); err != nil {
-		t.Fatal(err)
-	}
-	id, err := d.Add(n)
-	if err != nil {
-		t.Fatal(err)
-	}
-	o := Options{Selection: id, Viewport: preview.Viewport{Bounds: codec.Bounds{Width: 100, Height: 100}, Width: 100, Height: 100}}
 	for _, format := range []Format{SVG, HTML, PDF} {
-		var b bytes.Buffer
-		if err = Write(t.Context(), &b, d, format, o); err == nil || b.Len() != 0 {
-			t.Fatal("unsupported group exported", format, err)
+		var b, c bytes.Buffer
+		if err = Write(t.Context(), &b, d, format, o); err != nil {
+			t.Fatal(format, err)
 		}
+		if err = Write(t.Context(), &c, d, format, o); err != nil || !bytes.Equal(b.Bytes(), c.Bytes()) {
+			t.Fatal("nondeterministic output", format, err)
+		}
+		switch format {
+		case SVG:
+			if !strings.Contains(b.String(), "<g ") || !strings.Contains(b.String(), "group-clip-") || !strings.Contains(b.String(), "opacity=\"0.5019607843137255\"") {
+				t.Fatal("missing SVG group", b.String())
+			}
+			dec := xml.NewDecoder(bytes.NewReader(b.Bytes()))
+			for {
+				_, e := dec.Token()
+				if e == io.EOF {
+					break
+				}
+				if e != nil {
+					t.Fatal(e)
+				}
+			}
+		case HTML:
+			if !strings.Contains(b.String(), "isolation:isolate;opacity:") || !strings.Contains(b.String(), "clip-path:inset(") {
+				t.Fatal("missing HTML group")
+			}
+		case PDF:
+			if !strings.Contains(b.String(), "/S /Transparency /CS /DeviceRGB /I true /K false") {
+				t.Fatal("missing isolated transparency group")
+			}
+		}
+	}
+	after, err := d.Revision(t.Context())
+	if err != nil || after != before {
+		t.Fatal("source changed", err)
 	}
 }

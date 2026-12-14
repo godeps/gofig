@@ -48,12 +48,24 @@ is for a shapes/images-only selection.
   Actual Ghostscript rendering is tested for page dimensions, alpha,
   orientation and glyph visibility.
 
-All three support uniform rounded solid rectangles and cover/contain/stretch/crop bitmap placement. Group opacity and container clipping are currently rejected explicitly in vector/DOM/PDF export, while PNG projection supports them.
+All three support uniform rounded solid rectangles, cover/contain/stretch/crop
+bitmap placement, rectangular container clips and isolated normal-opacity
+groups. SVG groups use clip paths; HTML uses positioned isolated groups
+with CSS clipping; PDF uses isolated transparency Form XObjects and
+balanced clipping operators. Group opacity applies to the composited
+group, not separately to its children.
 
 All three are bounded, read-only visual exports. They refuse source-backed
 documents and unsupported text rather than flattening unknown semantics.
-Visible text currently uses regular LTR basic measurement, not complete
-shaping, rich typography or browser/Skia pixel parity. Advanced effects,
-component/variable semantics, print color profiles and responsive conversion
-remain outside this version. FIG export keeps its existing source-preserving
+Basic visible text uses regular LTR measurement. For shaped text, pass
+`visualexport.Options.Shaping` or use `--shape-text` with explicit
+`--font` files, including any needed fallback faces. The same positioned
+outlines as Raster are emitted as SVG paths (inline SVG in HTML) or PDF
+vector paths. This retains supported rich span colors and glyph geometry;
+outlined text is not an editable/searchable text representation. SVG/HTML
+structure and determinism, and PDF rendering with Ghostscript, are tested.
+Browser/Skia pixel parity is not established. Arbitrary advanced effects,
+print color profiles and responsive conversion remain unsupported. Resolved
+component/variable appearances can be rendered, but visual formats do
+not preserve their authoring semantics. FIG export keeps its existing source-preserving
 behavior and is still the default for `gofig export`.

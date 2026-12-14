@@ -131,6 +131,9 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				return e
 			}
 			if n.Extensions[design.TypographyExtension] != nil {
+				if e := strictFIGTypography(typography); e != nil {
+					return fmt.Errorf("node %s: %w", n.ID, e)
+				}
 				spec.Typography = codecTypography(typography)
 			}
 			id, e := out.AddLayer(ctx, spec)
@@ -209,8 +212,57 @@ func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, rep
 				return nil
 			})
 		}
+		if n.Kind == "TEXT" {
+			switch f.Name {
+			case "textAlignHorizontal", "textAlignVertical", "textAutoResize", "textDecoration", "textCase", "paragraphSpacing":
+				return nil
+			case "lineHeight", "letterSpacing", "fontVariations":
+				value, e := f.DecodeValue(ctx, raw, 1<<20)
+				if e != nil {
+					return e
+				}
+				if (f.Name == "fontVariations" && literalAxes(value)) || (f.Name != "fontVariations" && literalTextLength(value)) {
+					return nil
+				}
+				report.add(id.String(), f.Name, "unsupported text length or axis record")
+				return nil
+			case "pluginData":
+				return f.VisitRecords(ctx, raw, func(def *kiwi.Definition, record []byte) error {
+					fields := map[string]any{}
+					if e := def.Visit(ctx, record, func(sub *kiwi.Field, b []byte) error {
+						v, e := sub.DecodeValue(ctx, b, 65536)
+						if e != nil {
+							return e
+						}
+						fields[sub.Name] = v
+						return nil
+					}); e != nil {
+						return e
+					}
+					if !onlyKeys(fields, "pluginID", "key", "value") || fields["pluginID"] != "open-pencil" || fields["key"] != "textDirection" ||
+						(fields["value"] != "LTR" && fields["value"] != "RTL" && fields["value"] != "AUTO") {
+						report.add(id.String(), "pluginData", "unsupported plugin record")
+					}
+					return nil
+				})
+			default:
+				if codec.IsFontFeatureField(f.Name) {
+					v, e := f.DecodeValue(ctx, raw, 65536)
+					if e != nil {
+						return e
+					}
+					if !literalFontFeature(f.Name, v) {
+						report.add(id.String(), f.Name, "unsupported OpenType declaration")
+					}
+					return nil
+				}
+			}
+		}
 		switch f.Name {
 		case "textData":
+			if n.Kind == "TEXT" {
+				return checkRecord(f, raw, map[string]bool{"characters": true, "characterStyleIDs": true, "styleOverrideTable": true, "lines": true})
+			}
 			return checkRecord(f, raw, map[string]bool{"characters": true})
 		case "fontName":
 			return checkRecord(f, raw, map[string]bool{"family": true, "style": true, "postscript": true})
@@ -486,6 +538,15 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 				}
 			}
 		appearanceDone:
+			if kind == "TEXT" {
+				typography, e := importTypography(ctx, source, n, target, fills, strokes)
+				if e == nil {
+					e = target.SetTypography(typography)
+				}
+				if e != nil {
+					report.add(id.String(), "typography", e.Error())
+				}
+			}
 			if e := target.SetAppearance(appearance); e != nil {
 				report.add(id.String(), "appearance", e.Error())
 			}

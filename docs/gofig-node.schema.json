@@ -277,6 +277,24 @@
               "text": {
                 "type": "string",
                 "maxLength": 1048576
+              },
+              "alias": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "page",
+                  "name"
+                ],
+                "properties": {
+                  "page": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                  }
+                }
               }
             },
             "oneOf": [
@@ -293,6 +311,11 @@
               {
                 "required": [
                   "text"
+                ]
+              },
+              {
+                "required": [
+                  "alias"
                 ]
               }
             ]
@@ -428,7 +451,7 @@
               "maxProperties": 4096,
               "propertyNames": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{32}$"
+                "pattern": "^[a-f0-9]{32}(/[a-f0-9]{32}){0,31}$"
               },
               "additionalProperties": {
                 "type": "object",
@@ -474,6 +497,22 @@
                     "type": "boolean"
                   }
                 }
+              }
+            },
+            "variant": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+            },
+            "variants": {
+              "type": "object",
+              "maxProperties": 256,
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{32}$"
               }
             }
           }
@@ -644,6 +683,93 @@
                   "weight",
                   "fill"
                 ]
+              }
+            }
+          }
+        },
+        "gofig.variable-modes/v1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "active": {
+              "type": "string"
+            },
+            "modes": {
+              "type": "object",
+              "maxProperties": 64,
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "maxProperties": 4096,
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9._/-]{1,128}$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "number": {
+                      "type": "number"
+                    },
+                    "color": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "r",
+                        "g",
+                        "b",
+                        "a"
+                      ],
+                      "properties": {
+                        "r": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "g": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "b": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        },
+                        "a": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 1048576
+                    }
+                  },
+                  "oneOf": [
+                    {
+                      "required": [
+                        "number"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "color"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "text"
+                      ]
+                    }
+                  ]
+                }
               }
             }
           }
