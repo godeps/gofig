@@ -67,6 +67,7 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 		return nil, report, e
 	}
 	var components *literalComponentPlan
+	var variables *literalVariablesPlan
 	losses := view.Losses()
 	for _, loss := range losses {
 		if loss.Extension == design.ComponentExtension {
@@ -78,6 +79,18 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 		}
 	}
 	for _, loss := range losses {
+		if loss.Extension == design.VariablesExtension || loss.Extension == design.VariableModesExtension || loss.Extension == design.BindingsExtension {
+			variables, e = planLiteralVariables(ctx, source, view)
+			if e != nil {
+				return nil, report, e
+			}
+			break
+		}
+	}
+	for _, loss := range losses {
+		if variables != nil && (loss.Extension == design.VariablesExtension || loss.Extension == design.VariableModesExtension || loss.Extension == design.BindingsExtension) {
+			continue
+		}
 		if components != nil && loss.Extension == design.ComponentExtension {
 			continue
 		}
@@ -198,6 +211,11 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 				}
 				spec.Typography = codecTypography(typography)
 			}
+			if variables != nil {
+				if e := variables.prepare(ctx, n, &spec); e != nil {
+					return e
+				}
+			}
 			id, e := out.AddLayer(ctx, spec)
 			if e != nil {
 				return fmt.Errorf("native node %s: %w", n.ID, e)
@@ -233,10 +251,27 @@ func Project(ctx context.Context, source *design.Document, allowLoss bool) (*cod
 			}
 		}
 		report.IDMapping[p.ID] = id.String()
-		if e = walk(p.ID, id); e != nil {
-			return nil, report, e
+		if variables == nil {
+			if e = walk(p.ID, id); e != nil {
+				return nil, report, e
+			}
 		}
 	}
+	if variables != nil {
+		if e := variables.write(ctx, out, report.IDMapping); e != nil {
+			return nil, report, e
+		}
+		for _, p := range pages {
+			id, e := codec.ParseID(report.IDMapping[p.ID])
+			if e != nil {
+				return nil, report, e
+			}
+			if e = walk(p.ID, id); e != nil {
+				return nil, report, e
+			}
+		}
+	}
+
 	if components != nil {
 		if e := components.write(ctx, out, report.IDMapping); e != nil {
 			return nil, report, e
@@ -251,13 +286,16 @@ func identity(seed string) string {
 	sum := sha256.Sum256([]byte(seed))
 	return hex.EncodeToString(sum[:16])
 }
-func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, report *Report) error {
+func allowedFields(ctx context.Context, source *codec.Document, id codec.ID, report *Report, mapped map[string]bool) error {
 	basic := map[string]bool{"guid": true, "phase": true, "type": true, "name": true, "visible": true, "parentIndex": true, "size": true, "transform": true, "fontSize": true}
 	n, _ := source.Node(id)
 	if n.Kind == "INSTANCE" {
 		return nil
 	}
 	return source.VisitFields(ctx, id, func(f *kiwi.Field, raw []byte) error {
+		if mapped[f.Name] {
+			return nil
+		}
 		if n.Kind != "DOCUMENT" && n.Kind != "CANVAS" {
 			switch f.Name {
 			case "opacity", "cornerRadius", "frameMaskDisabled",
@@ -533,8 +571,23 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			report.add("", "archive."+name, "unmapped archive member")
 		}
 	}
+	variableImport, ve := readLiteralVariables(ctx, source, sourceSHA256)
+	if ve != nil {
+		if ctx.Err() != nil {
+			return nil, report, ctx.Err()
+		}
+		if errors.Is(ve, kiwi.ErrLimit) || errors.Is(ve, io.ErrUnexpectedEOF) {
+			return nil, report, ve
+		}
+		report.add("", "variables", ve.Error())
+		variableImport = nil
+	}
+	var rootMapped map[string]bool
+	if variableImport != nil {
+		rootMapped = variableImport.rootFields
+	}
 	if root, ok := source.Node(source.Root()); ok {
-		if e = allowedFields(ctx, source, root.ID, &report); e != nil {
+		if e = allowedFields(ctx, source, root.ID, &report, rootMapped); e != nil {
 			return nil, report, e
 		}
 	}
@@ -551,6 +604,9 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 		n, ok := source.Node(id)
 		if !ok {
 			return errors.New("missing FIG layer")
+		}
+		if variableImport != nil && variableImport.resources[id] {
+			return nil
 		}
 		kind := n.Kind
 		isDefinition, isInstance := kind == "SYMBOL", kind == "INSTANCE"
@@ -570,7 +626,19 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			report.add(id.String(), "type", "unsupported node/subtree: "+kind)
 			return nil
 		}
-		if e := allowedFields(ctx, source, id, &report); e != nil {
+		var bindings design.Bindings
+		var mapped map[string]bool
+		if variableImport != nil {
+			bindings, mapped, e = variableImport.bindings(ctx, source, n)
+			if e != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				report.add(id.String(), "bindings", e.Error())
+				bindings, mapped = nil, nil
+			}
+		}
+		if e := allowedFields(ctx, source, id, &report, mapped); e != nil {
 			return e
 		}
 		key := identity(sourceSHA256 + ":" + id.String())
@@ -581,6 +649,14 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			return e
 		}
 		target.Extensions = map[string]jsontext.Value{"figOrigin": origin}
+		if kind == "PAGE" && variableImport != nil {
+			if e := target.SetVariables(variableImport.pages[key]); e != nil {
+				return e
+			}
+			if e := target.SetVariableModes(variableImport.modes[key]); e != nil {
+				return e
+			}
+		}
 		if isInstance {
 			c, e := readLiteralComponent(ctx, source, n, sourceSHA256)
 			if e != nil {
@@ -689,6 +765,16 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 			if e != nil {
 				return e
 			}
+			if _, ok := bindings["fill"]; ok {
+				if len(fills) != 1 {
+					return errors.New("missing validated bound fill")
+				}
+				p := &fills[0]
+				p.Color.A *= p.Opacity
+				p.Opacity = 1
+				p.Bound = false
+				p.ColorBinding = nil
+			}
 			strokes, e := source.Strokes(ctx, id)
 			if e != nil {
 				return e
@@ -763,6 +849,11 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 		} else if !n.Visible || n.Opacity != 1 || n.Radius != 0 || n.ClipsContent {
 			report.add(id.String(), "appearance", "page appearance not mapped")
 		}
+		if len(bindings) > 0 {
+			if e := target.SetBindings(bindings); e != nil {
+				return e
+			}
+		}
 		if isDefinition {
 			if e := target.SetComponent(design.Component{Definition: true}); e != nil {
 				return e
@@ -788,7 +879,11 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 	if len(usedBlobs) != inv.Blobs {
 		report.add("", "blobs", "unreferenced or unsupported source blobs not retained")
 	}
-	if len(report.IDMapping)+1 != inv.Nodes {
+	resourceCount := 0
+	if variableImport != nil {
+		resourceCount = len(variableImport.resources)
+	}
+	if len(report.IDMapping)+resourceCount+1 != inv.Nodes {
 		report.add("", "nodeCoverage", "source records not represented in the native tree")
 	}
 	for _, name := range inv.ArchiveMembers {
@@ -826,6 +921,15 @@ func Import(ctx context.Context, source *codec.Document, sourceSHA256 string, al
 	hasComponents := len(savedInstanceBounds) > 0
 	for _, n := range nodes {
 		hasComponents = hasComponents || n.Extensions[design.ComponentExtension] != nil
+	}
+	if variableImport != nil {
+		plan, e := planLiteralVariables(ctx, result, view)
+		if e != nil {
+			return nil, report, e
+		}
+		if plan == nil {
+			report.add("", "variables", "unmapped authored fallback or variable scope")
+		}
 	}
 	if hasComponents {
 		plan, e := planLiteralComponents(ctx, result, view)

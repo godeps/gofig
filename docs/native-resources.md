@@ -84,7 +84,17 @@ override fields. This path admits at most 256 declarations and 1024
 overrides; component geometry must be fixed and root appearance must
 be default. Rich-text overrides, variant sets, root overrides, and
 layout-dependent instance overrides are not admitted by this path.
-Variable collections are not yet authored in FIG. Existing FIG-backed
+For page-owned literal variables, strict conversion authors FIG VARIABLE_SET
+and VARIABLE records, base and sparse named modes, root mode selections,
+and same-type local aliases across pages. Supported bindings are solid fill,
+fixed width/height, font size, text and stack gap. The reserved FIG base mode
+name is `__gofig_base__`. The independent authored fallback must match the
+resolved literal; differing fallbacks (including those after a mode switch)
+require an explicit lossy export or updating the fallback first. Bindings
+combined with components, bound rich text, vector or image nodes, and
+layout-dependent dimensions are not in this strict subset. Import admits
+the recognized GoFig-authored record structure, not arbitrary external
+collections, library assets, or scoped selections. Existing FIG-backed
 documents retain their original data.
 
 ## Typography
