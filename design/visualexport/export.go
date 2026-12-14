@@ -158,6 +158,27 @@ func textFit(d render.Draw, g geometry, c *fontfallback.Catalog) (textlayout.Res
 	return textlayout.Layout(c, textlayout.Constraints{Text: d.Characters, FontFamily: d.FontFamily, FontSize: size, MinFontSize: size, Width: int(g.w), Height: int(g.h), Policy: textlayout.WrapOnly})
 }
 
+// cornerRadii clamps the uniform local radius after viewport scaling.
+func cornerRadii(g geometry, d render.Draw) (float64, float64) {
+	return min(g.w/2, float64(d.Radius)*float64(d.Transform[0])), min(g.h/2, float64(d.Radius)*float64(d.Transform[4]))
+}
+
+// bitmapCrop returns the destination geometry of the full source bitmap
+// for a normalized crop. The caller clips it to the original layer.
+func bitmapCrop(g geometry, c *[6]float32) (geometry, error) {
+	if c == nil {
+		return g, nil
+	}
+	if c[1] != 0 || c[3] != 0 || c[0] <= 0 || c[4] <= 0 || c[2] < 0 || c[5] < 0 || c[0]+c[2] > 1 || c[4]+c[5] > 1 {
+		return geometry{}, ErrUnsupported
+	}
+	iw, ih := g.w/float64(c[0]), g.h/float64(c[4])
+	if iw > 1e8 || ih > 1e8 {
+		return geometry{}, ErrUnsupported
+	}
+	return geometry{x: g.x - iw*float64(c[2]), y: g.y - ih*float64(c[5]), w: iw, h: ih}, nil
+}
+
 func positioned(g geometry) string {
 	return fmt.Sprintf("position:absolute;left:%spx;top:%spx;width:%spx;height:%spx;", number(g.x), number(g.y), number(g.w), number(g.h))
 }
@@ -172,6 +193,16 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 	s, err := scene.Project(ctx, d, o.Selection, o.Viewport)
 	if err != nil {
 		return err
+	}
+	for _, draw := range s.Frame.Draws {
+		switch draw.Op {
+		case render.Rectangle, render.Ellipse, render.Image, render.Text:
+		default:
+			return fmt.Errorf("%w: grouped appearance export", ErrUnsupported)
+		}
+		if draw.Op != render.Rectangle && draw.Radius != 0 || draw.ImageFit == render.ImageTile {
+			return fmt.Errorf("%w: unsupported appearance export", ErrUnsupported)
+		}
 	}
 	if f == PDF {
 		return writePDF(ctx, w, s, o)
@@ -210,7 +241,8 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 		case render.Rectangle, render.Ellipse:
 			if f == SVG {
 				if op.Op == render.Rectangle {
-					b.f("<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" fill=\"%s\" fill-opacity=\"%s\"/>\n", number(g.x), number(g.y), number(g.w), number(g.h), color(op.ARGB), alpha(op.ARGB))
+					rx, ry := cornerRadii(g, op)
+					b.f("<rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" rx=\"%s\" ry=\"%s\" fill=\"%s\" fill-opacity=\"%s\"/>\n", number(g.x), number(g.y), number(g.w), number(g.h), number(rx), number(ry), color(op.ARGB), alpha(op.ARGB))
 				} else {
 					b.f("<ellipse cx=\"%s\" cy=\"%s\" rx=\"%s\" ry=\"%s\" fill=\"%s\" fill-opacity=\"%s\"/>\n", number(g.x+g.w/2), number(g.y+g.h/2), number(g.w/2), number(g.h/2), color(op.ARGB), alpha(op.ARGB))
 				}
@@ -218,6 +250,9 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 				style := positioned(g) + "background:" + cssColor(op.ARGB) + ";"
 				if op.Op == render.Ellipse {
 					style += "border-radius:50%;"
+				} else if op.Radius != 0 {
+					rx, ry := cornerRadii(g, op)
+					style += "border-radius:" + number(rx) + "px / " + number(ry) + "px;"
 				}
 				b.f("<div %s style=\"%s\"></div>\n", tag, escape(style))
 			}
@@ -226,12 +261,26 @@ func Write(ctx context.Context, w io.Writer, d *design.Document, f Format, o Opt
 			if b.err != nil {
 				return b.err
 			}
+			bitmap, err := bitmapCrop(g, op.ImageCrop)
+			if err != nil {
+				return err
+			}
+			aspect, fit := "xMidYMid slice", "cover"
+			if op.ImageFit == render.ImageContain {
+				aspect, fit = "xMidYMid meet", "contain"
+			}
+			if op.ImageCrop != nil {
+				aspect, fit = "none", "fill"
+			}
 			if f == SVG {
-				// Explicit clip retains the centered cover semantics.
 				b.f("<clipPath id=\"clip-%d\"><rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\"/></clipPath>\n", i, number(g.x), number(g.y), number(g.w), number(g.h))
-				b.f("<image x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" preserveAspectRatio=\"xMidYMid slice\" clip-path=\"url(#clip-%d)\" href=\"%s\"/>\n", number(g.x), number(g.y), number(g.w), number(g.h), i, url)
+				b.f("<image x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" preserveAspectRatio=\"%s\" clip-path=\"url(#clip-%d)\" href=\"%s\"/>\n", number(bitmap.x), number(bitmap.y), number(bitmap.w), number(bitmap.h), aspect, i, url)
+			} else if op.ImageCrop != nil {
+				bitmap.x -= g.x
+				bitmap.y -= g.y
+				b.f("<div %s style=\"%s\"><img alt=\"%s\" style=\"%s\" src=\"%s\"></div>\n", tag, escape(positioned(g)+"overflow:hidden;"), name, escape(positioned(bitmap)+"object-fit:fill;"), url)
 			} else {
-				b.f("<img %s alt=\"%s\" style=\"%s\" src=\"%s\">\n", tag, name, escape(positioned(g)+"object-fit:cover;object-position:center;"), url)
+				b.f("<img %s alt=\"%s\" style=\"%s\" src=\"%s\">\n", tag, name, escape(positioned(g)+"object-fit:"+fit+";object-position:center;"), url)
 			}
 		case render.Text:
 			fit, err := textFit(op, g, o.Fonts)

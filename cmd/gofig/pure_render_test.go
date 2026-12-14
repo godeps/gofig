@@ -42,6 +42,14 @@ func TestPureCLIAndAnalyze(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		canonical := filepath.Join(dir, "raster"+ext+".png")
+		if err := call("render", "--backend", "raster", "--input", result, "--id", reply.Refs["shape"], "--output", canonical, "--width", "100", "--height", "100", "--pixels-width", "100", "--pixels-height", "100"); err != nil {
+			t.Fatal(err, out.String())
+		}
+		newPNG, err := os.ReadFile(canonical)
+		if err != nil || !bytes.Equal(newPNG, raw) {
+			t.Fatal("backend alias changed output", err)
+		}
 		im, err := png.Decode(bytes.NewReader(raw))
 		if err != nil {
 			t.Fatal(err)

@@ -21,7 +21,7 @@ import (
 	"github.com/godeps/gofig/design/visualexport"
 	"github.com/godeps/gofig/operations"
 	"github.com/godeps/gofig/render"
-	"github.com/godeps/gofig/render/pure"
+	"github.com/godeps/gofig/render/raster"
 )
 
 const maxOpsBytes = 16 << 20
@@ -82,7 +82,7 @@ func agentCommand(ctx context.Context, cmd string, args []string, out, stderr io
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			code = "cancelled"
 		}
-		if errors.Is(err, render.ErrUnavailable) || errors.Is(err, pure.ErrUnsupported) || errors.Is(err, scene.ErrUnsupported) || errors.Is(err, visualexport.ErrUnsupported) {
+		if errors.Is(err, render.ErrUnavailable) || errors.Is(err, raster.ErrUnsupported) || errors.Is(err, scene.ErrUnsupported) || errors.Is(err, visualexport.ErrUnsupported) {
 			code = "unsupported"
 		}
 		if errors.Is(err, os.ErrExist) {
@@ -130,11 +130,16 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		result["nativeModelTypes"] = []string{"PAGE", "FRAME", "GROUP", "RECTANGLE", "ELLIPSE", "TEXT"}
 		result["nativeLimitations"] = []string{"advanced FIG source fragments preserved; supported text/geometry/paint and new layers; some advanced edits restricted", "compatibility-backed native rendering uses derived FIG model; independent native rendering defaults to direct scene projection", "native font weight editing not yet supported"}
 		result["operations"] = names
+		result["nativeOnlyOperations"] = []string{"set-appearance"}
+		result["nativeAppearanceExtension"] = "gofig.appearance/v1"
 		result["nativeRenderer"] = nativeBuild
 		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
 		result["renderRequiresNative"] = true // default backend, retained for older clients
 		result["pureRenderer"] = true
-		result["renderBackends"] = []string{"native", "pure"}
+		result["renderBackends"] = []string{"skia", "raster", "native", "pure"}
+		result["preferredRenderBackends"] = []string{"skia", "raster"}
+		result["renderBackendAliases"] = map[string]string{"native": "skia", "pure": "raster"}
+		result["rasterRenderer"] = true
 		result["nativeProjections"] = []string{"auto", "direct", "fig"}
 		result["visualExportFormats"] = []string{"svg", "html", "pdf"}
 		result["lookupValidationScopes"] = []string{"fig-structure-and-selected-layer", "gofig-selected-record"}
@@ -519,7 +524,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "node ID")
 	dest := f.String("output", "", "new PNG")
-	backend := f.String("backend", "native", "native or pure (restricted preview)")
+	backend := f.String("backend", "skia", "skia or raster (native/pure aliases supported)")
 	projection := f.String("projection", "auto", "auto, direct or fig (native source projection)")
 	x := f.Float64("x", 0, "viewport x")
 	y := f.Float64("y", 0, "viewport y")
@@ -535,10 +540,16 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	if *projection != "auto" && *projection != "direct" && *projection != "fig" {
 		return agentErr("invalid_arguments", errors.New("unknown projection"))
 	}
-	if *backend != "native" && *backend != "pure" {
+	switch *backend {
+	case "native":
+		*backend = "skia"
+	case "pure":
+		*backend = "raster"
+	}
+	if *backend != "skia" && *backend != "raster" {
 		return agentErr("invalid_arguments", errors.New("unknown render backend"))
 	}
-	if *backend == "native" && !nativeBuild {
+	if *backend == "skia" && !nativeBuild {
 		return render.ErrUnavailable
 	}
 	if *dest == "" || *idText == "" || *w <= 0 || *h <= 0 || math.IsInf(*w, 0) || math.IsInf(*h, 0) || *pw < 1 || *ph < 1 || *pw > 4096 || *ph > 4096 {

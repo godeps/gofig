@@ -88,3 +88,42 @@ func TestAssetResolverIsExplicit(t *testing.T) {
 		t.Fatal("missing resolver must roll back", err)
 	}
 }
+
+func TestNativeAppearanceOperation(t *testing.T) {
+	ctx := t.Context()
+	d, err := design.New("Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	width, height := float32(60), float32(40)
+	ops := []Operation{{Op: "add", Kind: "RECTANGLE", Parent: "$page", Ref: "shape", Width: &width, Height: &height, Appearance: &design.Appearance{Radius: 6}}}
+	res, err := ApplyNative(ctx, d, ops, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res.Refs["shape"]
+	n, ok := d.Node(id)
+	if !ok {
+		t.Fatal("missing shape")
+	}
+	a, err := n.Appearance()
+	if err != nil || a.Radius != 6 {
+		t.Fatal(a, err)
+	}
+	_, err = ApplyNative(ctx, d, []Operation{{Op: "set-appearance", ID: id, Appearance: &design.Appearance{Hidden: true}}}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ = d.Node(id)
+	a, err = n.Appearance()
+	if err != nil || !a.Hidden || a.Radius != 0 {
+		t.Fatal("appearance not replaced", a, err)
+	}
+	f, err := fig.New(ctx, "Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = ApplyFIG(ctx, f, ops, Options{}); !errors.Is(err, ErrUnsupported) {
+		t.Fatal("native-only operation not rejected", err)
+	}
+}

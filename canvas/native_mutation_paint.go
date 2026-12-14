@@ -12,6 +12,8 @@ import (
 	"golang.org/x/image/colornames"
 
 	figcodec "github.com/godeps/gofig/codec"
+	"github.com/godeps/gofig/design"
+	"github.com/godeps/gofig/operations"
 )
 
 var mutationGradientDirections = []string{"top-bottom", "bottom-top", "left-right", "right-left"}
@@ -72,7 +74,9 @@ func (s *nativeSession) setFill(arguments jsontext.Value) (Reply, error) {
 		if occurrence {
 			err = s.doc.SetOccurrenceAppearance(s.ctx, input.ID, figcodec.OccurrenceAppearanceChange{Fill: &color})
 		} else {
-			err = s.doc.SetSolidFill(s.ctx, id, color)
+			err = s.doc.Edit(func(draft *figcodec.Document) error {
+				return operations.ApplyCodecDraft(s.ctx, draft, operations.Operation{Op: "set-fill", ID: id.String(), Color: &design.Color{R: color.R, G: color.G, B: color.B, A: color.A}})
+			})
 		}
 		if err != nil {
 			return Reply{}, err

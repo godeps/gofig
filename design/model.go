@@ -369,6 +369,14 @@ func checkRecord(n Node, hasCompatibility bool) error {
 			return errors.New("invalid extension value")
 		}
 	}
+	if _, ok := n.Extensions[AppearanceExtension]; ok {
+		if hasCompatibility {
+			return errors.New("appearance extension not supported for compatibility-backed data")
+		}
+		if _, err := n.Appearance(); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

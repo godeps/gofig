@@ -1,4 +1,4 @@
-package pure
+package raster
 
 import (
 	"bytes"
@@ -157,5 +157,32 @@ func TestOpacityGroupAndRoundedRect(t *testing.T) {
 	}
 	if im.RGBAAt(0, 0).B != 255 || im.RGBAAt(0, 0).R < 200 || im.RGBAAt(4, 4).R != 0 {
 		t.Fatal("rounded corners not visible")
+	}
+}
+
+func TestExplicitPixelSnap(t *testing.T) {
+	f := render.Frame{Width: 32, Height: 32, BackgroundARGB: 0xffffffff, Draws: []render.Draw{
+		shape(render.Rectangle, 2.4, 3.6, 10.4, 12.4, 0xffff0000),
+	}}
+	if _, err := (&Renderer{}).PNG(t.Context(), f); !errors.Is(err, ErrUnsupported) {
+		t.Fatal("default must reject fractional rect", err)
+	}
+	r := &Renderer{PixelSnap: true}
+	im, err := r.Raster(t.Context(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if im.RGBAAt(2, 4).R != 255 || im.RGBAAt(2, 4).G != 0 || im.RGBAAt(12, 4).G != 255 {
+		t.Fatal("pixel snapping differs")
+	}
+	s, err := NewTileSession(r, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.Render(t.Context(), f); err != nil || !u.Full {
+		t.Fatal(u, err)
+	}
+	if u, err := s.Render(t.Context(), f); err != nil || !u.Full {
+		t.Fatal("fractional geometry must not use tiles", u, err)
 	}
 }

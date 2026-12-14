@@ -107,7 +107,50 @@
       "pattern": "^[a-f0-9]{64}$"
     },
     "extensions": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "gofig.appearance/v1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hidden": {
+              "type": "boolean"
+            },
+            "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "radius": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 10000000
+            },
+            "clipContent": {
+              "type": "boolean"
+            },
+            "imageMode": {
+              "enum": [
+                "",
+                "cover",
+                "contain",
+                "stretch",
+                "crop"
+              ]
+            },
+            "crop": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [

@@ -26,6 +26,8 @@ const (
 type Constraints struct {
 	Text            string   `json:"text"`
 	FontFamily      string   `json:"font_family"`
+	FontWeight      uint16   `json:"font_weight,omitempty"`
+	FontItalic      bool     `json:"font_italic,omitempty"`
 	FontSize        float64  `json:"font_size"`
 	MinFontSize     float64  `json:"min_font_size"`
 	Width           int      `json:"width"`
@@ -77,6 +79,7 @@ func Analyze(catalog *fontfallback.Catalog, spec Constraints) []Candidate {
 // Layout uses the exact installed GoFIG font catalog for measuring glyphs.
 // It never alters native text or typography; ApplyTextLayout is opt-in.
 func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
+	style := fontfallback.Style{Weight: spec.FontWeight, Italic: spec.FontItalic}
 	if spec.Policy == "" {
 		spec.Policy = WrapThenShrink
 	}
@@ -85,6 +88,7 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 		spec.Width < 8 || spec.Height < 8 || spec.Width > 8192 || spec.Height > 8192 ||
 		spec.FontSize < 8 || spec.FontSize > 130 || math.IsNaN(spec.FontSize) || math.IsInf(spec.FontSize, 0) ||
 		spec.MaxLines < 0 || spec.MaxLines > 128 ||
+		(spec.FontWeight != 0 && (spec.FontWeight < 100 || spec.FontWeight > 900)) ||
 		(spec.Policy != WrapThenShrink && spec.Policy != WrapOnly && spec.Policy != ShrinkOnly) {
 		return res, ErrInvalid
 	}
@@ -105,16 +109,16 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 	rect := image.Rect(0, 0, spec.Width, spec.Height)
 	atSize := func(size float64) (fittedText, error) {
 		if spec.Policy == ShrinkOnly {
-			return singleLineFit(catalog, spec.Text, spec.FontFamily, size, rect)
+			return singleLineFit(catalog, spec.Text, spec.FontFamily, style, size, rect)
 		}
-		return tryTextSize(catalog, spec.Text, spec.FontFamily, size, spec.Width, spec.Height, spec.BalanceLines, spec.PreservePhrases)
+		return tryTextSize(catalog, spec.Text, spec.FontFamily, style, size, spec.Width, spec.Height, spec.BalanceLines, spec.PreservePhrases)
 	}
 	fill := func(f fittedText, errorState error) Result {
 		out := res
 		out.FontSize = f.size
 		out.Lines = f.lines
 		for _, line := range f.lines {
-			width, e := catalog.MeasureLine(line, f.size, spec.FontFamily)
+			width, e := catalog.MeasureStyledLine(line, f.size, spec.FontFamily, style)
 			if e != nil {
 				out.Diagnostics = append(out.Diagnostics, "missing_glyph")
 				break
@@ -124,6 +128,8 @@ func Layout(catalog *fontfallback.Catalog, spec Constraints) (Result, error) {
 		out.RequiredHeight = textHeight(f.size, len(f.lines))
 		if spec.FontFamily != "" && !catalog.HasInstalledFamily(spec.FontFamily) {
 			out.Diagnostics = append(out.Diagnostics, "requested_font_unavailable_fallback")
+		} else if style != (fontfallback.Style{}) && spec.FontFamily != "" && !catalog.HasStyle(spec.FontFamily, style) {
+			out.Diagnostics = append(out.Diagnostics, "requested_font_style_unavailable_fallback")
 		}
 		out.ReducedFont = f.size < spec.FontSize-.1
 		out.Fits = errorState == nil && len(f.lines) > 0 && (spec.MaxLines == 0 || len(f.lines) <= spec.MaxLines)
@@ -175,11 +181,11 @@ func textHeight(size float64, lines int) float64 {
 	return math.Ceil(size*1.12) + float64(lines-1)*math.Ceil(size*1.23) + math.Ceil(size*.22)
 }
 
-func singleLineFit(catalog *fontfallback.Catalog, text, family string, size float64, rect image.Rectangle) (fittedText, error) {
+func singleLineFit(catalog *fontfallback.Catalog, text, family string, style fontfallback.Style, size float64, rect image.Rectangle) (fittedText, error) {
 	if strings.ContainsAny(text, "\n\r") {
 		return fittedText{}, ErrOverflow
 	}
-	length, err := catalog.MeasureLine(text, size, family)
+	length, err := catalog.MeasureStyledLine(text, size, family, style)
 	if err != nil {
 		return fittedText{}, err
 	}
@@ -208,8 +214,8 @@ func Paint(dst *image.RGBA, catalog *fontfallback.Catalog, spec Constraints, box
 		if line == "" {
 			continue
 		}
-		if err := catalog.DrawLine(sub, line, fixed.P(origin.X, base+i*advance),
-			fit.FontSize, ink, spec.FontFamily); err != nil {
+		if err := catalog.DrawStyledLine(sub, line, fixed.P(origin.X, base+i*advance),
+			fit.FontSize, ink, spec.FontFamily, fontfallback.Style{Weight: spec.FontWeight, Italic: spec.FontItalic}); err != nil {
 			return err
 		}
 	}

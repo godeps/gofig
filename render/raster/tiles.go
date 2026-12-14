@@ -1,4 +1,4 @@
-package pure
+package raster
 
 import (
 	"bytes"
@@ -31,6 +31,7 @@ type TileSession struct {
 	width, height int
 	background    uint32
 	fonts         *fontfallback.Catalog
+	pixelSnap     bool
 	previous      []tileKey
 	valid         bool
 }
@@ -47,12 +48,14 @@ type tileKey struct {
 	hasCrop            bool
 	characters, family string
 	fontSize           float32
+	fontWeight         uint16
+	fontItalic         bool
 	maxLines           int32
 }
 
 func NewTileSession(renderer *Renderer, tileSize int) (*TileSession, error) {
 	if renderer == nil || tileSize < 64 || tileSize > 1024 || tileSize&(tileSize-1) != 0 {
-		return nil, errors.New("invalid pure tile renderer or tile size")
+		return nil, errors.New("invalid raster tile renderer or tile size")
 	}
 	return &TileSession{renderer: renderer, size: tileSize}, nil
 }
@@ -138,6 +141,8 @@ func tileKeys(ctx context.Context, f render.Frame) ([]tileKey, bool, error) {
 			k.characters = d.Characters
 			k.family = d.FontFamily
 			k.fontSize = d.FontSize
+			k.fontWeight = d.FontWeight
+			k.fontItalic = d.FontItalic
 			k.maxLines = d.MaxLines
 		}
 		keys = append(keys, k)
@@ -171,6 +176,7 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		s.height = f.Height
 		s.background = f.BackgroundARGB
 		s.fonts = s.renderer.Fonts
+		s.pixelSnap = s.renderer.PixelSnap
 		s.valid = true
 	}
 	canvas := image.Rect(0, 0, f.Width, f.Height)
@@ -185,7 +191,7 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		return result, nil
 	}
 	if !eligible || !s.valid || s.width != f.Width || s.height != f.Height || s.background != f.BackgroundARGB ||
-		s.fonts != s.renderer.Fonts || len(s.previous) != len(keys) {
+		s.fonts != s.renderer.Fonts || s.pixelSnap != s.renderer.PixelSnap || len(s.previous) != len(keys) {
 		return full()
 	}
 	cols := (f.Width + s.size - 1) / s.size

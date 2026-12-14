@@ -19,7 +19,7 @@ import (
 	"github.com/godeps/gofig/preview"
 	"github.com/godeps/gofig/render"
 	"github.com/godeps/gofig/render/fontfallback"
-	"github.com/godeps/gofig/render/pure"
+	"github.com/godeps/gofig/render/raster"
 )
 
 func sample(t testing.TB) (*design.Document, string, preview.Viewport) {
@@ -97,7 +97,7 @@ func TestDirectScenePurePixelParity(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	r := &pure.Renderer{Fonts: catalog}
+	r := &raster.Renderer{Fonts: catalog}
 	direct, e := r.PNG(t.Context(), s.Frame)
 	if e != nil {
 		t.Fatal(e)
@@ -190,3 +190,57 @@ func benchmarkProjection(b *testing.B, direct bool) {
 
 func BenchmarkNativeDirectProjection(b *testing.B) { benchmarkProjection(b, true) }
 func BenchmarkNativeFIGProjection(b *testing.B)    { benchmarkProjection(b, false) }
+
+func TestNativeAppearanceSceneParity(t *testing.T) {
+	ctx := t.Context()
+	d, err := design.New("Page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := d.Pages()[0].ID
+	alpha := float32(.5)
+	n := design.Node{Parent: page, Type: "FRAME", X: 10, Y: 10, Width: 50, Height: 50}
+	if err := n.SetAppearance(design.Appearance{Opacity: &alpha, ClipContent: true}); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := d.Add(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n = design.Node{Parent: parent, Type: "RECTANGLE", Width: 80, Height: 30, Fill: &design.Color{R: 1, A: 1}}
+	if err := n.SetAppearance(design.Appearance{Radius: 5}); err != nil {
+		t.Fatal(err)
+	}
+	child, err := d.Add(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := preview.Viewport{Bounds: codec.Bounds{Width: 100, Height: 100}, Width: 100, Height: 100}
+	s, err := scene.Project(ctx, d, page, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := reference(ctx, d, page, v, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &raster.Renderer{}
+	a, err := r.PNG(ctx, s.Frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := r.PNG(ctx, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a, b) {
+		t.Fatal("direct appearance differs from FIG projection")
+	}
+	if err := d.SetAppearance(parent, design.Appearance{Hidden: true}); err != nil {
+		t.Fatal(err)
+	}
+	s, err = scene.Project(ctx, d, child, v)
+	if err != nil || len(s.Frame.Draws) != 0 {
+		t.Fatal("hidden ancestor painted", err)
+	}
+}

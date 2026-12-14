@@ -21,7 +21,9 @@ The project is an independent Go implementation derived in part from OpenPencil.
 | `render/fontfallback` | Discover locally installed fonts and measure/draw CJK, Latin and numeric text with the same glyph fallback. No font redistribution. |
 | `render/textlayout` | Pure-Go policy-based text auto-wrap, font fit, height limits, semantic phrase protection and structured Agent candidates. |
 | `operations` | Shared CLI and SDK batch operations with explicit asset resolution. |
-| `render/pure` | Optional CGO-free PNG preview backend with explicit feature limits. |
+| `render/raster` | Go software raster backend with bounded tiled updates and explicit feature limits. |
+| `render/skia` | Named entry point for the existing native Skia renderer. |
+| `render/pure` | Deprecated compatible alias of `render/raster`. |
 | `diagnostics` | Read-only native design quality checks. |
 | `design/scene` | Direct scene projection of independent native documents. |
 | `design/visualexport` | Bounded SVG, static HTML/CSS and vector PDF visual export. |
@@ -33,7 +35,7 @@ The core SDK, FIG read/write, preparation and remote client work with `CGO_ENABL
 ## Install
 
 ```sh
-go get github.com/godeps/gofig@v0.1.13
+go get github.com/godeps/gofig@v0.1.14
 ```
 
 ## SDK example
@@ -150,7 +152,7 @@ Small test fixtures and licensed fonts are under `testdata/`. The two large pari
 - Existing prepared bundle schema IDs and the `peek.canvas.v1` service name are stable wire contracts. Do not rename them as part of a Go module release.
 - Unknown FIG records and unsupported mutations must be preserved or rejected explicitly; never silently discard source data.
 
-See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md), [release process](docs/release.md) and [v1 roadmap](docs/roadmap/v1.md). For new embedding APIs, see [operations](docs/operations.md), [pure renderer](docs/pure-renderer.md) and [diagnostics](docs/diagnostics.md), and [native visual export](docs/visual-export.md).
+See [architecture](docs/architecture.md), [compatibility matrix](docs/compatibility.md), [release process](docs/release.md) and [v1 roadmap](docs/roadmap/v1.md). For new embedding APIs, see [operations](docs/operations.md), [Raster renderer](docs/pure-renderer.md) and [diagnostics](docs/diagnostics.md), and [native visual export](docs/visual-export.md).
 
 ## Pure-Go font fallback (v0.1.1)
 

@@ -156,3 +156,54 @@ func TestVectorPDFGhostscript(t *testing.T) {
 		t.Fatal("vector glyph outlines missing", dark)
 	}
 }
+
+func TestRoundedAndCropPDFGhostscript(t *testing.T) {
+	gs, err := exec.LookPath("gs")
+	if err != nil {
+		t.Skip("Ghostscript is not installed")
+	}
+	d, o := pdfFixture(t)
+	page := o.Selection
+	nodes := d.Children(page)
+	if err = d.SetAppearance(nodes[0].ID, design.Appearance{Radius: 8}); err != nil {
+		t.Fatal(err)
+	}
+	crop := [4]float32{.25, .5, .75, .5}
+	if err = d.SetAppearance(nodes[2].ID, design.Appearance{ImageMode: "crop", Crop: &crop}); err != nil {
+		t.Fatal(err)
+	}
+	var raw bytes.Buffer
+	if err = Write(t.Context(), &raw, d, PDF, o); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	in := filepath.Join(dir, "a.pdf")
+	out := filepath.Join(dir, "a.png")
+	if err = os.WriteFile(in, raw.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if log, err := exec.CommandContext(t.Context(), gs, "-q", "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=png16m", "-r72", "-dGraphicsAlphaBits=4", "-sOutputFile="+out, in).CombinedOutput(); err != nil {
+		t.Fatal(err, string(log))
+	}
+	f, err := os.Open(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	im, err := png.Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pixel := func(x, y int) imgcolor.NRGBA { return imgcolor.NRGBAModel.Convert(im.At(x, y)).(imgcolor.NRGBA) }
+	if c := pixel(0, 0); c.G < 240 || c.B < 240 {
+		t.Fatal("rounded corner not clipped", c)
+	}
+	if c := pixel(20, 10); c.R < 250 || c.G > 5 || c.B > 5 {
+		t.Fatal("rounded interior", c)
+	}
+	for _, pt := range []image.Point{{95, 35}, {95, 65}} {
+		if c := pixel(pt.X, pt.Y); c.B < 250 || c.R > 5 {
+			t.Fatal("normalized crop missed lower blue half", pt, c)
+		}
+	}
+}

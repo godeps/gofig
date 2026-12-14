@@ -25,3 +25,24 @@ For independent native documents, `design.Document.EditWithChanges` returns
 a reversible `ChangeSet`. The caller can undo or reapply it only at the
 matching logical revision. This is opt-in and performs full validation and
 revision computation. It does not replace a persistent history store.
+
+## Canvas and native appearance
+
+Canvas literal rename, text content, typography and solid fill mutations
+use the same validated operation dispatch through `ApplyCodecDraft`, inside
+the Canvas permission/transaction/reflow boundary. Advanced instance,
+Markdown, layout and structural editing retain their specific paths.
+
+Independent native documents support `set-appearance` with an explicit
+replacement appearance object; native `add` accepts the same optional
+object. FIG batches and compatibility-backed native documents reject it.
+See [native appearance](native-format.md#native-appearance).
+
+## Bounded editing history
+
+`design.NewHistory` records reversible native changes, enforces both entry
+and canonical-payload byte limits, checks exact revisions, and supports
+`Edit`, `DryRun`, `Undo`, `Redo`, and `Reset`. The document owner must
+serialize access. A candidate exceeding the budget is rejected before
+commit; an external edit requires explicit reset. This is in-memory history,
+not persistent revision storage or a full FIG history engine.
