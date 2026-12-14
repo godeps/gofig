@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"reflect"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -193,4 +194,43 @@ func TestCompactEditableOverlayAndRollback(t *testing.T) {
 		t.Fatal("save/reopen lost edit")
 	}
 	t.Logf("post edit: %+v", compact.CompactStats())
+}
+
+func TestCompactParallelPackingMatchesSerial(t *testing.T) {
+	prior := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(prior)
+	for _, name := range []string{"material3", "nuxtui"} {
+		t.Run(name, func(t *testing.T) {
+			a := openFixture(t, name)
+			runtime.GOMAXPROCS(1)
+			serial, err := OpenCompactDocument(t.Context(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runtime.GOMAXPROCS(4)
+			parallel, err := OpenCompactDocument(t.Context(), a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(serial.order, parallel.order) || !slices.Equal(serial.pages, parallel.pages) || serial.root != parallel.root || serial.nextLocal != parallel.nextLocal {
+				t.Fatal("index differs")
+			}
+			for _, id := range serial.order {
+				a, ok := serial.Node(id)
+				if !ok {
+					t.Fatal(id)
+				}
+				b, ok := parallel.Node(id)
+				if !ok || !sameDecodedValue(reflect.ValueOf(a), reflect.ValueOf(b)) {
+					t.Fatal("node differs", id)
+				}
+			}
+			if !reflect.DeepEqual(serial.records, parallel.records) || !reflect.DeepEqual(serial.blobs, parallel.blobs) {
+				t.Fatal("record bytes differ")
+			}
+			if serial.CompactStats().MaterializedNodes != 0 || parallel.CompactStats().MaterializedNodes != 0 {
+				t.Fatal("read materialized node")
+			}
+		})
+	}
 }

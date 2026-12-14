@@ -126,7 +126,7 @@ func (s *compactStore) get(id ID) *compactNode {
 	}
 	return &s.rows[i]
 }
-func (s *compactStore) add(n *Node, stacks map[stackBits]*StackLayout) {
+func packCompactNode(n *Node, stacks map[stackBits]*StackLayout) compactNode {
 	row := compactNode{Kind: n.Kind, BooleanOperation: n.BooleanOperation, Name: n.Name, Position: n.Position, MaskType: n.MaskType, Background: n.Background, BlendMode: n.BlendMode, Arc: n.Arc, StrokeAlign: n.StrokeAlign, StrokeJoin: n.StrokeJoin, LayoutAlign: n.LayoutAlign, HorizontalConstraint: n.HorizontalConstraint, VerticalConstraint: n.VerticalConstraint, OverrideKey: n.OverrideKey, Children: n.Children, recordIndex: n.recordIndex, variableStrokeSides: n.variableStrokeSides, ID: n.ID, PointCount: n.PointCount, StarInnerRadius: n.StarInnerRadius, Parent: n.Parent, Width: n.Width, Height: n.Height, Opacity: n.Opacity, Radius: n.Radius, CornerRadii: n.CornerRadii, CornerSmoothing: n.CornerSmoothing, StrokeWeight: n.StrokeWeight, LayoutGrow: n.LayoutGrow, Transform: n.Transform, MainSymbol: n.MainSymbol, HasVectorData: n.HasVectorData, HasParent: n.HasParent, Internal: n.Internal, Visible: n.Visible, Locked: n.Locked, ClipsContent: n.ClipsContent, IsMask: n.IsMask, ComponentSet: n.ComponentSet, ResizeToFit: n.ResizeToFit, IsSlotContent: n.IsSlotContent, HasSize: n.HasSize, HasRadius: n.HasRadius, CornerRadiiSet: n.CornerRadiiSet, IndependentCorners: n.IndependentCorners, IndependentStrokeWeights: n.IndependentStrokeWeights, layoutGrowSpecified: n.layoutGrowSpecified, LayoutAbsolute: n.LayoutAbsolute, HasSymbol: n.HasSymbol, hasVariableBindings: n.hasVariableBindings, hasVariableModes: n.hasVariableModes}
 	// Empty text state can be represented by nil. Preserve nonzero float bit
 	// patterns (including negative zero) and nil versus empty slices.
@@ -157,7 +157,13 @@ func (s *compactStore) add(n *Node, stacks map[stackBits]*StackLayout) {
 		v := compactSizing{SizeLimits: n.SizeLimits, TargetAspectRatio: n.TargetAspectRatio, invalidSizing: n.invalidSizing, boundSizeLimits: n.boundSizeLimits}
 		row.sizing = &v
 	}
-	s.byID[n.ID] = len(s.rows)
+	return row
+}
+func (s *compactStore) add(n *Node, stacks map[stackBits]*StackLayout) {
+	s.appendPacked(packCompactNode(n, stacks))
+}
+func (s *compactStore) appendPacked(row compactNode) {
+	s.byID[row.ID] = len(s.rows)
 	s.rows = append(s.rows, row)
 }
 func (n *compactNode) unpack() Node {

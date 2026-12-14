@@ -180,7 +180,7 @@ func openDocument(ctx context.Context, archive *Archive, compact bool) (*Documen
 	doc := &Document{archive: archive, canvas: canvas, message: message, nodes: make(map[ID]*Node)}
 	var decoder *nodeDecoder
 	var stacks map[stackBits]*StackLayout
-	commit := func(raw []byte, node *Node, removed bool, err error) error {
+	commit := func(raw []byte, node *Node, packed *compactNode, removed bool, err error) error {
 		index := len(doc.records)
 		doc.records = append(doc.records, raw)
 		if err != nil || node == nil {
@@ -197,7 +197,12 @@ func openDocument(ctx context.Context, archive *Archive, compact bool) (*Documen
 		}
 		node.recordIndex = index
 		if doc.compact != nil {
-			doc.compact.add(node, stacks)
+			if packed != nil {
+				packed.recordIndex = index
+				doc.compact.appendPacked(*packed)
+			} else {
+				doc.compact.add(node, stacks)
+			}
 		} else {
 			doc.nodes[node.ID] = node
 		}
@@ -230,7 +235,7 @@ func openDocument(ctx context.Context, archive *Archive, compact bool) (*Documen
 			return decoder.enqueue(raw, fields)
 		}
 		node, removed, err := readNode(ctx, fields)
-		return commit(raw, node, removed, err)
+		return commit(raw, node, nil, removed, err)
 	}, func(field *kiwi.Field, raw []byte) error {
 		if field.Name != "blobs" {
 			return nil
