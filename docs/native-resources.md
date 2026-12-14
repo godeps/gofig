@@ -75,8 +75,17 @@ nested physical component definitions or shared style libraries.
 Strict FIG export refuses resource declarations whose editability cannot
 be preserved. An explicit allow-loss export materializes resolved layers
 and values and reports each lost declaration; the native source remains
-unchanged. It does not create true FIG component symbols/instances or variable
-collections. Existing FIG-backed documents retain their original data.
+unchanged. For the fixed literal subset, strict conversion preserves actual FIG
+SYMBOL definitions and INSTANCE references, including nested references
+and descendant text, solid-fill and visibility overrides. Definitions
+retain shared content and instances retain editable reference paths.
+The converter checks the stored instance bounds and rejects unknown
+override fields. This path admits at most 256 declarations and 1024
+overrides; component geometry must be fixed and root appearance must
+be default. Rich-text overrides, variant sets, root overrides, and
+layout-dependent instance overrides are not admitted by this path.
+Variable collections are not yet authored in FIG. Existing FIG-backed
+documents retain their original data.
 
 ## Typography
 

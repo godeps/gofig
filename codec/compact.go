@@ -286,6 +286,12 @@ func (d *Document) CompactStats() CompactStats {
 // runs before publication of the immutable source summaries. It avoids
 // creating an entire second full editable node graph at Open time.
 func (d *Document) linkCompactHierarchy(ctx context.Context) error {
+	if len(d.compact.rows) >= parallelNodeThreshold {
+		return d.linkCompactIndexedHierarchy(ctx)
+	}
+	return d.linkCompactHierarchySerial(ctx)
+}
+func (d *Document) linkCompactHierarchySerial(ctx context.Context) error {
 	s := d.compact
 	hasRoot := false
 	for i := range s.rows {
