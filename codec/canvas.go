@@ -55,6 +55,10 @@ func kindFromHeader(header []byte) Kind {
 }
 
 func readCanvas(ctx context.Context, input io.Reader, size int64) (*Canvas, error) {
+	return readCanvasProgressive(ctx, input, size, nil)
+}
+
+func readCanvasProgressive(ctx context.Context, input io.Reader, size int64, pipeline *openPipeline) (*Canvas, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	input = contextReader{ctx, input}
@@ -81,7 +85,7 @@ func readCanvas(ctx context.Context, input io.Reader, size int64) (*Canvas, erro
 			return nil, io.ErrUnexpectedEOF
 		}
 		reader := &io.LimitedReader{R: input, N: length}
-		if err := canvas.readChunk(ctx, chunk, reader); err != nil {
+		if err := canvas.readChunk(ctx, chunk, reader, pipeline); err != nil {
 			return nil, fmt.Errorf("读取 FIG 画布区块 %d: %w", chunk, err)
 		}
 		if reader.N != 0 {
@@ -102,7 +106,7 @@ func readCanvas(ctx context.Context, input io.Reader, size int64) (*Canvas, erro
 	return &canvas, nil
 }
 
-func (c *Canvas) readChunk(ctx context.Context, index int, reader *io.LimitedReader) error {
+func (c *Canvas) readChunk(ctx context.Context, index int, reader *io.LimitedReader, pipeline *openPipeline) error {
 	var err error
 	switch index {
 	case 0:
@@ -111,7 +115,7 @@ func (c *Canvas) readChunk(ctx context.Context, index int, reader *io.LimitedRea
 			c.Schema, err = inflate(bytes.NewReader(c.schemaDeflated), maxSchemaBytes)
 		}
 	case 1:
-		c.Data, err = decompressData(ctx, reader)
+		c.Data, err = decompressProgressive(ctx, reader, pipeline, c.Schema)
 	default:
 		data := make([]byte, int(reader.N))
 		_, err = io.ReadFull(reader, data)
@@ -121,6 +125,10 @@ func (c *Canvas) readChunk(ctx context.Context, index int, reader *io.LimitedRea
 }
 
 func decompressData(ctx context.Context, compressed *io.LimitedReader) ([]byte, error) {
+	return decompressProgressive(ctx, compressed, nil, nil)
+}
+
+func decompressProgressive(ctx context.Context, compressed *io.LimitedReader, pipeline *openPipeline, schema []byte) ([]byte, error) {
 	const fastCompressedLimit = 4 << 20
 	const fastDecodedLimit = 16 << 20
 	compressedSize := compressed.N
@@ -170,7 +178,7 @@ func decompressData(ctx context.Context, compressed *io.LimitedReader) ([]byte, 
 	}
 	defer decoder.Close()
 	if declared && h.FrameContentSize > fastDecodedLimit && compressedSize > 0 && h.FrameContentSize <= uint64(compressedSize)*256 {
-		return readDeclaredSize(ctx, decoder, int64(h.FrameContentSize), maxDataBytes)
+		return readDeclaredProgressive(ctx, decoder, int64(h.FrameContentSize), maxDataBytes, pipeline, schema)
 	}
 	return readBounded(decoder, maxDataBytes)
 }
@@ -179,6 +187,10 @@ func decompressData(ctx context.Context, compressed *io.LimitedReader) ([]byte, 
 // growing a hundreds-of-MiB buffer. Read one more byte to verify EOF/CRC
 // and preserve the legal concatenated-frame path with the original bound.
 func readDeclaredSize(ctx context.Context, r io.Reader, size, limit int64) ([]byte, error) {
+	return readDeclaredProgressive(ctx, r, size, limit, nil, nil)
+}
+
+func readDeclaredProgressive(ctx context.Context, r io.Reader, size, limit int64, pipeline *openPipeline, schema []byte) ([]byte, error) {
 	if size < 0 || size > limit {
 		return nil, errors.New("FIG 数据解压大小超限")
 	}
@@ -186,9 +198,18 @@ func readDeclaredSize(ctx context.Context, r io.Reader, size, limit int64) ([]by
 		return nil, e
 	}
 	data := make([]byte, int(size))
+	if pipeline != nil {
+		pipeline.start(schema, data)
+		defer close(pipeline.available)
+	}
+	published := 0
 	for offset, empty := 0, 0; offset < len(data); {
 		n, err := contextReader{ctx, r}.Read(data[offset:])
 		offset += n
+		if pipeline != nil && (offset-published >= openBlockSize || offset == len(data)) {
+			pipeline.available <- offset
+			published = offset
+		}
 		if err != nil {
 			if err == io.EOF && offset == len(data) {
 				return data, nil

@@ -244,7 +244,7 @@ func summarize(n fig.Layer) layerSummary {
 }
 func queryAgent(ctx context.Context, cmd string, args []string, out, stderr io.Writer) error {
 	f := commandFlags(cmd, stderr)
-	compact := f.Bool("compact", false, "use experimental compact full FIG edit model")
+	compact := f.Bool("compact", false, "force compact storage for any FIG size")
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "root/node ID")
 	name := f.String("name", "", "name substring")
@@ -462,7 +462,7 @@ func hashSource(src *os.File) (string, error) {
 }
 func applyAgent(ctx context.Context, args []string, out, stderr io.Writer) error {
 	f := commandFlags("apply", stderr)
-	compact := f.Bool("compact", false, "use experimental compact full FIG edit model")
+	compact := f.Bool("compact", false, "force compact storage for any FIG size")
 	input := f.String("input", "", "source FIG")
 	dest := f.String("output", "", "new FIG")
 	ops := f.String("ops", "", "JSON operations file or - for stdin")
@@ -564,7 +564,7 @@ func (f *fontList) Set(value string) error {
 }
 func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) error {
 	f := commandFlags("render", stderr)
-	compact := f.Bool("compact", false, "use experimental compact full FIG edit model")
+	compact := f.Bool("compact", false, "force compact storage for any FIG size")
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "node ID")
 	dest := f.String("output", "", "new PNG")

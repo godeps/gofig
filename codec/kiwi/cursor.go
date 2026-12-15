@@ -33,6 +33,7 @@ type cursor struct {
 	containers int
 	reads      uint32
 	document   bool
+	progress   *scanProgress
 }
 
 func (r *cursor) take(size int) ([]byte, error) {
@@ -42,8 +43,13 @@ func (r *cursor) take(size int) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if size < 0 || size > len(r.data)-r.offset {
+	if size < 0 {
 		return nil, io.ErrUnexpectedEOF
+	}
+	if size > len(r.data)-r.offset {
+		if err := r.extend(size); err != nil {
+			return nil, err
+		}
 	}
 	start := r.offset
 	r.offset += size
@@ -60,7 +66,9 @@ func (r *cursor) byte() (byte, error) {
 		}
 	}
 	if r.offset >= len(r.data) {
-		return 0, io.ErrUnexpectedEOF
+		if err := r.extend(1); err != nil {
+			return 0, err
+		}
 	}
 	value := r.data[r.offset]
 	r.offset++
@@ -75,7 +83,9 @@ func (r *cursor) uint32() (uint32, error) {
 		}
 	}
 	if r.offset >= len(r.data) {
-		return 0, io.ErrUnexpectedEOF
+		if err := r.extend(1); err != nil {
+			return 0, err
+		}
 	}
 	value := r.data[r.offset]
 	r.offset++
@@ -136,19 +146,25 @@ func (r *cursor) float32() (float32, error) {
 }
 
 func (r *cursor) stringBytes() ([]byte, error) {
-	remaining := r.data[r.offset:]
-	end := bytes.IndexByte(remaining[:min(len(remaining), maxStringBytes+1)], 0)
-	if end < 0 {
-		if len(remaining) > maxStringBytes {
+	for scanned := 0; ; {
+		remaining := r.data[r.offset:]
+		end := bytes.IndexByte(remaining[scanned:min(len(remaining), maxStringBytes+1)], 0)
+		if end >= 0 {
+			end += scanned
+			value, err := r.take(end + 1)
+			if err != nil {
+				return nil, err
+			}
+			return value[:end], nil
+		}
+		scanned = len(remaining)
+		if scanned > maxStringBytes {
 			return nil, ErrLimit
 		}
-		return nil, io.ErrUnexpectedEOF
+		if err := r.extend(scanned + 1); err != nil {
+			return nil, err
+		}
 	}
-	value, err := r.take(end + 1)
-	if err != nil {
-		return nil, err
-	}
-	return value[:end], nil
 }
 
 func (r *cursor) count(limit uint32) (uint32, error) {

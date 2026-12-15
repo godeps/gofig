@@ -36,20 +36,50 @@ type compactSizing struct {
 	invalidSizing     string
 	boundSizeLimits   uint8
 }
+
+// Compact enum-like values are immutable and often identical across
+// thousands of source nodes. Keep arbitrary decoded strings (including
+// unknown schema enum spellings) rather than assigning a lossy enum code.
+type compactEnums struct {
+	BooleanOperation, MaskType, BlendMode, StrokeAlign, StrokeJoin, LayoutAlign, HorizontalConstraint, VerticalConstraint string
+}
+type compactInterner struct {
+	stacks map[stackBits]*StackLayout
+	enums  map[compactEnums]*compactEnums
+	last   *compactEnums
+}
+
+func newCompactInterner() *compactInterner {
+	return &compactInterner{stacks: make(map[stackBits]*StackLayout), enums: make(map[compactEnums]*compactEnums)}
+}
+func (i *compactInterner) enumGroup(n *Node) *compactEnums {
+	k := compactEnums{BooleanOperation: n.BooleanOperation, MaskType: n.MaskType, BlendMode: n.BlendMode, StrokeAlign: n.StrokeAlign, StrokeJoin: n.StrokeJoin, LayoutAlign: n.LayoutAlign, HorizontalConstraint: n.HorizontalConstraint, VerticalConstraint: n.VerticalConstraint}
+	if k == (compactEnums{}) {
+		return nil
+	}
+	if i.last != nil && *i.last == k {
+		return i.last
+	}
+	v := i.enums[k]
+	if v == nil {
+		// Only the miss must escape. Taking &k here forces a heap
+		// allocation even on cache hits in the current Go compiler.
+		group := k
+		v = &group
+		if len(i.enums) < 4096 {
+			i.enums[k] = v
+		}
+	}
+	i.last = v
+	return v
+}
+
 type compactNode struct {
 	Kind                     string
-	BooleanOperation         string
 	Name                     string
 	Position                 string
-	MaskType                 string
 	Background               *Color
-	BlendMode                string
 	Arc                      *EllipseArc
-	StrokeAlign              string
-	StrokeJoin               string
-	LayoutAlign              string
-	HorizontalConstraint     string
-	VerticalConstraint       string
 	OverrideKey              *ID
 	Children                 []ID
 	recordIndex              int
@@ -88,6 +118,7 @@ type compactNode struct {
 	HasSymbol                bool
 	hasVariableBindings      bool
 	hasVariableModes         bool
+	enums                    *compactEnums
 	text                     *compactText
 	stack                    *StackLayout
 	sizing                   *compactSizing
@@ -126,8 +157,24 @@ func (s *compactStore) get(id ID) *compactNode {
 	}
 	return &s.rows[i]
 }
-func packCompactNode(n *Node, stacks map[stackBits]*StackLayout) compactNode {
-	row := compactNode{Kind: n.Kind, BooleanOperation: n.BooleanOperation, Name: n.Name, Position: n.Position, MaskType: n.MaskType, Background: n.Background, BlendMode: n.BlendMode, Arc: n.Arc, StrokeAlign: n.StrokeAlign, StrokeJoin: n.StrokeJoin, LayoutAlign: n.LayoutAlign, HorizontalConstraint: n.HorizontalConstraint, VerticalConstraint: n.VerticalConstraint, OverrideKey: n.OverrideKey, Children: n.Children, recordIndex: n.recordIndex, variableStrokeSides: n.variableStrokeSides, ID: n.ID, PointCount: n.PointCount, StarInnerRadius: n.StarInnerRadius, Parent: n.Parent, Width: n.Width, Height: n.Height, Opacity: n.Opacity, Radius: n.Radius, CornerRadii: n.CornerRadii, CornerSmoothing: n.CornerSmoothing, StrokeWeight: n.StrokeWeight, LayoutGrow: n.LayoutGrow, Transform: n.Transform, MainSymbol: n.MainSymbol, HasVectorData: n.HasVectorData, HasParent: n.HasParent, Internal: n.Internal, Visible: n.Visible, Locked: n.Locked, ClipsContent: n.ClipsContent, IsMask: n.IsMask, ComponentSet: n.ComponentSet, ResizeToFit: n.ResizeToFit, IsSlotContent: n.IsSlotContent, HasSize: n.HasSize, HasRadius: n.HasRadius, CornerRadiiSet: n.CornerRadiiSet, IndependentCorners: n.IndependentCorners, IndependentStrokeWeights: n.IndependentStrokeWeights, layoutGrowSpecified: n.layoutGrowSpecified, LayoutAbsolute: n.LayoutAbsolute, HasSymbol: n.HasSymbol, hasVariableBindings: n.hasVariableBindings, hasVariableModes: n.hasVariableModes}
+func packCompactNode(n *Node, interner *compactInterner) compactNode {
+	row := compactNode{
+		Kind: n.Kind, enums: interner.enumGroup(n), Name: n.Name,
+		Position: n.Position, Background: n.Background, Arc: n.Arc,
+		OverrideKey: n.OverrideKey, Children: n.Children, recordIndex: n.recordIndex,
+		variableStrokeSides: n.variableStrokeSides, ID: n.ID, PointCount: n.PointCount,
+		StarInnerRadius: n.StarInnerRadius, Parent: n.Parent, Width: n.Width,
+		Height: n.Height, Opacity: n.Opacity, Radius: n.Radius,
+		CornerRadii: n.CornerRadii, CornerSmoothing: n.CornerSmoothing, StrokeWeight: n.StrokeWeight,
+		LayoutGrow: n.LayoutGrow, Transform: n.Transform, MainSymbol: n.MainSymbol,
+		HasVectorData: n.HasVectorData, HasParent: n.HasParent, Internal: n.Internal,
+		Visible: n.Visible, Locked: n.Locked, ClipsContent: n.ClipsContent,
+		IsMask: n.IsMask, ComponentSet: n.ComponentSet, ResizeToFit: n.ResizeToFit,
+		IsSlotContent: n.IsSlotContent, HasSize: n.HasSize, HasRadius: n.HasRadius,
+		CornerRadiiSet: n.CornerRadiiSet, IndependentCorners: n.IndependentCorners, IndependentStrokeWeights: n.IndependentStrokeWeights,
+		layoutGrowSpecified: n.layoutGrowSpecified, LayoutAbsolute: n.LayoutAbsolute, HasSymbol: n.HasSymbol,
+		hasVariableBindings: n.hasVariableBindings, hasVariableModes: n.hasVariableModes,
+	}
 	// Empty text state can be represented by nil. Preserve nonzero float bit
 	// patterns (including negative zero) and nil versus empty slices.
 	tf := n.TextFormat
@@ -143,12 +190,12 @@ func packCompactNode(n *Node, stacks map[stackBits]*StackLayout) compactNode {
 	}
 	key := stackKey(n.Stack)
 	if key != (stackBits{}) {
-		v := stacks[key]
+		v := interner.stacks[key]
 		if v == nil {
 			copy := n.Stack
 			v = &copy
-			if len(stacks) < 4096 {
-				stacks[key] = v
+			if len(interner.stacks) < 4096 {
+				interner.stacks[key] = v
 			}
 		}
 		row.stack = v
@@ -159,15 +206,41 @@ func packCompactNode(n *Node, stacks map[stackBits]*StackLayout) compactNode {
 	}
 	return row
 }
-func (s *compactStore) add(n *Node, stacks map[stackBits]*StackLayout) {
-	s.appendPacked(packCompactNode(n, stacks))
+func (s *compactStore) add(n *Node, interner *compactInterner) {
+	s.appendPacked(packCompactNode(n, interner))
 }
 func (s *compactStore) appendPacked(row compactNode) {
 	s.byID[row.ID] = len(s.rows)
 	s.rows = append(s.rows, row)
 }
 func (n *compactNode) unpack() Node {
-	result := Node{Kind: n.Kind, BooleanOperation: n.BooleanOperation, Name: n.Name, Position: n.Position, MaskType: n.MaskType, Background: n.Background, BlendMode: n.BlendMode, Arc: n.Arc, StrokeAlign: n.StrokeAlign, StrokeJoin: n.StrokeJoin, LayoutAlign: n.LayoutAlign, HorizontalConstraint: n.HorizontalConstraint, VerticalConstraint: n.VerticalConstraint, OverrideKey: n.OverrideKey, Children: n.Children, recordIndex: n.recordIndex, variableStrokeSides: n.variableStrokeSides, ID: n.ID, PointCount: n.PointCount, StarInnerRadius: n.StarInnerRadius, Parent: n.Parent, Width: n.Width, Height: n.Height, Opacity: n.Opacity, Radius: n.Radius, CornerRadii: n.CornerRadii, CornerSmoothing: n.CornerSmoothing, StrokeWeight: n.StrokeWeight, LayoutGrow: n.LayoutGrow, Transform: n.Transform, MainSymbol: n.MainSymbol, HasVectorData: n.HasVectorData, HasParent: n.HasParent, Internal: n.Internal, Visible: n.Visible, Locked: n.Locked, ClipsContent: n.ClipsContent, IsMask: n.IsMask, ComponentSet: n.ComponentSet, ResizeToFit: n.ResizeToFit, IsSlotContent: n.IsSlotContent, HasSize: n.HasSize, HasRadius: n.HasRadius, CornerRadiiSet: n.CornerRadiiSet, IndependentCorners: n.IndependentCorners, IndependentStrokeWeights: n.IndependentStrokeWeights, layoutGrowSpecified: n.layoutGrowSpecified, LayoutAbsolute: n.LayoutAbsolute, HasSymbol: n.HasSymbol, hasVariableBindings: n.hasVariableBindings, hasVariableModes: n.hasVariableModes}
+	result := Node{
+		Kind: n.Kind, Name: n.Name, Position: n.Position,
+		Background: n.Background, Arc: n.Arc, OverrideKey: n.OverrideKey,
+		Children: n.Children, recordIndex: n.recordIndex, variableStrokeSides: n.variableStrokeSides,
+		ID: n.ID, PointCount: n.PointCount, StarInnerRadius: n.StarInnerRadius,
+		Parent: n.Parent, Width: n.Width, Height: n.Height,
+		Opacity: n.Opacity, Radius: n.Radius, CornerRadii: n.CornerRadii,
+		CornerSmoothing: n.CornerSmoothing, StrokeWeight: n.StrokeWeight, LayoutGrow: n.LayoutGrow,
+		Transform: n.Transform, MainSymbol: n.MainSymbol, HasVectorData: n.HasVectorData,
+		HasParent: n.HasParent, Internal: n.Internal, Visible: n.Visible,
+		Locked: n.Locked, ClipsContent: n.ClipsContent, IsMask: n.IsMask,
+		ComponentSet: n.ComponentSet, ResizeToFit: n.ResizeToFit, IsSlotContent: n.IsSlotContent,
+		HasSize: n.HasSize, HasRadius: n.HasRadius, CornerRadiiSet: n.CornerRadiiSet,
+		IndependentCorners: n.IndependentCorners, IndependentStrokeWeights: n.IndependentStrokeWeights, layoutGrowSpecified: n.layoutGrowSpecified,
+		LayoutAbsolute: n.LayoutAbsolute, HasSymbol: n.HasSymbol, hasVariableBindings: n.hasVariableBindings,
+		hasVariableModes: n.hasVariableModes,
+	}
+	if e := n.enums; e != nil {
+		result.BooleanOperation = e.BooleanOperation
+		result.MaskType = e.MaskType
+		result.BlendMode = e.BlendMode
+		result.StrokeAlign = e.StrokeAlign
+		result.StrokeJoin = e.StrokeJoin
+		result.LayoutAlign = e.LayoutAlign
+		result.HorizontalConstraint = e.HorizontalConstraint
+		result.VerticalConstraint = e.VerticalConstraint
+	}
 	if t := n.text; t != nil {
 		result.Text = t.Text
 		result.FontFamily = t.FontFamily

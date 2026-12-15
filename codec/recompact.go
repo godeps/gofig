@@ -22,7 +22,7 @@ func (d *Document) Recompact(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	next := newCompactStore(len(d.order))
-	stacks := make(map[stackBits]*StackLayout)
+	interner := newCompactInterner()
 	for _, id := range d.order {
 		if err := ctx.Err(); err != nil {
 			return false, err
@@ -32,7 +32,7 @@ func (d *Document) Recompact(ctx context.Context) (bool, error) {
 				return false, errors.New("deleted record in live source order")
 			}
 			copy := cloneNodeSummary(*n)
-			next.add(&copy, stacks)
+			next.add(&copy, interner)
 			continue
 		}
 		cold := d.compact.get(id)

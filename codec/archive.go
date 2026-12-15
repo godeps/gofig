@@ -122,6 +122,10 @@ func legacyCanvasName(name string) bool {
 
 // ReadCanvas 解压画布和 schema。图像等资源可单独读取。
 func (a *Archive) ReadCanvas(ctx context.Context) (*Canvas, error) {
+	return a.readCanvas(ctx, nil)
+}
+
+func (a *Archive) readCanvas(ctx context.Context, pipeline *openPipeline) (*Canvas, error) {
 	if a.sourceCanvas != nil {
 		if e := ctx.Err(); e != nil {
 			return nil, e
@@ -129,14 +133,14 @@ func (a *Archive) ReadCanvas(ctx context.Context) (*Canvas, error) {
 		return a.sourceCanvas, nil
 	}
 	if a.zip == nil {
-		return readCanvas(ctx, io.NewSectionReader(a.source, 0, a.size), a.size)
+		return readCanvasProgressive(ctx, io.NewSectionReader(a.source, 0, a.size), a.size, pipeline)
 	}
 	input, err := a.canvas.Open()
 	if err != nil {
 		return nil, err
 	}
 	defer input.Close()
-	return readCanvas(ctx, input, int64(a.canvas.UncompressedSize64))
+	return readCanvasProgressive(ctx, input, int64(a.canvas.UncompressedSize64), pipeline)
 }
 
 // ReadMember 返回指定 ZIP 成员。成员不存在时返回 nil。

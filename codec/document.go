@@ -127,7 +127,7 @@ type Document struct {
 	blobs             [][]byte
 	sourceBlobCount   int
 	nodes             map[ID]*Node
-	compact           *compactStore // immutable source summaries, present in opt-in compact mode
+	compact           *compactStore // immutable source summaries, present in compact mode
 	sharedNodes       map[ID]*Node  // 事务起点的只读索引，首次写入时复制记录概要。
 	order             []ID
 	root              ID
@@ -154,21 +154,36 @@ func decodeCanvasSchema(ctx context.Context, canvas *Canvas) (*kiwi.Schema, erro
 
 // OpenDocument 加载文档目录、图层索引及常见属性。
 func OpenDocument(ctx context.Context, archive *Archive) (*Document, error) {
-	return openDocument(ctx, archive, false)
+	return openDocument(ctx, archive, storeExpanded)
 }
 
 // OpenCompactDocument performs complete semantic decoding and structural
 // validation, retaining compact summaries and an initially empty edit overlay.
 // It is opt-in; ordinary OpenDocument retains its existing representation.
 func OpenCompactDocument(ctx context.Context, archive *Archive) (*Document, error) {
-	return openDocument(ctx, archive, true)
+	return openDocument(ctx, archive, storeCompact)
 }
 
-func openDocument(ctx context.Context, archive *Archive, compact bool) (*Document, error) {
-	canvas, err := archive.ReadCanvas(ctx)
-	if err != nil {
-		return nil, err
-	}
+// OpenAdaptiveDocument fully validates and decodes all records. It keeps
+// large sources compact while avoiding packing overhead on small edits.
+// OpenDocument remains available for full-traversal consumers.
+func OpenAdaptiveDocument(ctx context.Context, archive *Archive) (*Document, error) {
+	return openDocument(ctx, archive, storeAdaptive)
+}
+
+type nodeStorage uint8
+
+const (
+	storeExpanded nodeStorage = iota
+	storeCompact
+	storeAdaptive
+)
+
+func (mode nodeStorage) compact(count uint32) bool {
+	return mode == storeCompact || mode == storeAdaptive && count >= parallelNodeThreshold
+}
+
+func decodeDocument(ctx context.Context, archive *Archive, canvas *Canvas, mode nodeStorage, available <-chan int) (*Document, error) {
 	schema, err := decodeCanvasSchema(ctx, canvas)
 	if err != nil {
 		return nil, err
@@ -179,7 +194,7 @@ func openDocument(ctx context.Context, archive *Archive, compact bool) (*Documen
 	}
 	doc := &Document{archive: archive, canvas: canvas, message: message, nodes: make(map[ID]*Node)}
 	var decoder *nodeDecoder
-	var stacks map[stackBits]*StackLayout
+	var interner *compactInterner
 	commit := func(raw []byte, node *Node, packed *compactNode, removed bool, err error) error {
 		index := len(doc.records)
 		doc.records = append(doc.records, raw)
@@ -201,7 +216,7 @@ func openDocument(ctx context.Context, archive *Archive, compact bool) (*Documen
 				packed.recordIndex = index
 				doc.compact.appendPacked(*packed)
 			} else {
-				doc.compact.add(node, stacks)
+				doc.compact.add(node, interner)
 			}
 		} else {
 			doc.nodes[node.ID] = node
@@ -217,14 +232,14 @@ func openDocument(ctx context.Context, archive *Archive, compact bool) (*Documen
 			decoder.close()
 		}
 	}()
-	err = message.ScanRecordArrayWithCount(ctx, canvas.Data, "nodeChanges", func(count uint32) {
+	err = message.ScanRecordArrayProgressive(ctx, canvas.Data, available, "nodeChanges", func(count uint32) {
 		hint := min(int(count), max(65536, len(canvas.Data)/64))
 		doc.records = make([][]byte, 0, hint)
 		doc.order = make([]ID, 0, hint)
+		compact := mode.compact(count)
 		if compact {
-			doc.nodes = make(map[ID]*Node)
 			doc.compact = newCompactStore(hint)
-			stacks = make(map[stackBits]*StackLayout)
+			interner = newCompactInterner()
 		} else {
 			doc.nodes = make(map[ID]*Node, hint)
 		}

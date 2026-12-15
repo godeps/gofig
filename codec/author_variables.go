@@ -55,8 +55,13 @@ func (d *Document) AuthorVariableCollections(ctx context.Context, specs []Author
 		if len(existing) != 0 {
 			return errors.New("variable authoring requires a document without existing collections")
 		}
-		for _, id := range draft.order {
-			if n := draft.nodeRef(id); n != nil && n.hasVariableModes {
+		for i, id := range draft.order {
+			if i&1023 == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
+			if n, ok := draft.variableNode(id); ok && n.hasModes {
 				return errors.New("existing variable mode selections")
 			}
 		}

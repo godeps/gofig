@@ -3,6 +3,7 @@ package codec
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"reflect"
 	"runtime"
 	"slices"
@@ -232,5 +233,34 @@ func TestCompactParallelPackingMatchesSerial(t *testing.T) {
 				t.Fatal("read materialized node")
 			}
 		})
+	}
+}
+
+func TestCompactEnumInterningPreservesValues(t *testing.T) {
+	i := newCompactInterner()
+	a := Node{ID: ID{Local: 1}, Kind: "RECTANGLE", StrokeAlign: "CENTER", StrokeJoin: "MITER", BlendMode: "UNKNOWN_BLEND", LayoutAlign: "STRETCH"}
+	b := a
+	b.ID.Local = 2
+	b.Name = "second"
+	first, second := packCompactNode(&a, i), packCompactNode(&b, i)
+	if first.enums != second.enums || first.enums == nil {
+		t.Fatal("identical enum groups not shared")
+	}
+	for n, row := range map[*Node]compactNode{&a: first, &b: second} {
+		if !sameDecodedValue(reflect.ValueOf(*n), reflect.ValueOf(row.unpack())) {
+			t.Fatal("unpack changed value")
+		}
+	}
+	// Bound the interning map even if every row contains a distinct
+	// unknown string. Uninterned groups still retain their values.
+	for j := 0; j < 5000; j++ {
+		n := Node{BooleanOperation: fmt.Sprintf("unknown-%d", j)}
+		r := packCompactNode(&n, i)
+		if r.unpack().BooleanOperation != n.BooleanOperation {
+			t.Fatal(j)
+		}
+	}
+	if len(i.enums) > 4096 {
+		t.Fatal("intern table exceeded budget")
 	}
 }

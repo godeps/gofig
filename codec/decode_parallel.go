@@ -27,12 +27,15 @@ type nodeDecodeBatch struct {
 	rows           []nodeDecodeRow
 	fields         []kiwi.EncodedField
 	done           chan struct{}
+	commitErr      error
 }
 type nodeDecoder struct {
 	ctx        context.Context
 	jobs       chan *nodeDecodeBatch
 	workers    sync.WaitGroup
-	pending    []*nodeDecodeBatch
+	queue      chan *nodeDecodeBatch
+	committed  chan *nodeDecodeBatch
+	pending    int
 	free       []*nodeDecodeBatch
 	current    *nodeDecodeBatch
 	maxPending int
@@ -46,14 +49,40 @@ func newNodeDecoder(ctx context.Context, count uint32, reuseNodes bool, commit f
 		return nil
 	}
 	d := &nodeDecoder{ctx: ctx, jobs: make(chan *nodeDecodeBatch, workers), maxPending: workers * 2, reuseNodes: reuseNodes, commit: commit}
+	// A single ordered consumer builds the index while the scanner
+	// advances. Buffer enough completions to join even after a scan
+	// error, when the caller stops reclaiming batches early.
+	d.queue = make(chan *nodeDecodeBatch, d.maxPending)
+	d.committed = make(chan *nodeDecodeBatch, d.maxPending)
+	d.workers.Go(func() {
+		var err error
+		for b := range d.queue {
+			<-b.done
+			if err == nil {
+				for _, row := range b.rows {
+					if err = d.commit(row.raw, row.node, row.packed, row.removed, row.err); err != nil {
+						break
+					}
+				}
+			}
+			b.commitErr = err
+			clear(b.scratch)
+			clear(b.compactScratch)
+			clear(b.rows)
+			b.rows = b.rows[:0]
+			clear(b.fields)
+			b.fields = b.fields[:0]
+			d.committed <- b
+		}
+	})
 	for range workers {
 		d.workers.Go(func() {
-			// Each worker owns a bounded stack intern map. Packed values
+			// Each worker owns bounded stack and enum tables. Packed values
 			// contain immutable decoded state, never a pointer to scratch
 			// Node storage. The commit still owns ID and record ordering.
-			var stacks map[stackBits]*StackLayout
+			var interner *compactInterner
 			if d.reuseNodes {
-				stacks = make(map[stackBits]*StackLayout)
+				interner = newCompactInterner()
 			}
 			for b := range d.jobs {
 				var nodes []Node
@@ -81,7 +110,7 @@ func newNodeDecoder(ctx context.Context, count uint32, reuseNodes bool, commit f
 						break
 					}
 					if d.reuseNodes && row.node != nil && !row.removed {
-						b.compactScratch[i] = packCompactNode(row.node, stacks)
+						b.compactScratch[i] = packCompactNode(row.node, interner)
 						row.packed = &b.compactScratch[i]
 					}
 				}
@@ -123,36 +152,24 @@ func (d *nodeDecoder) submit() error {
 	b := d.current
 	d.current = nil
 	d.jobs <- b
-	d.pending = append(d.pending, b)
-	if len(d.pending) >= d.maxPending {
+	d.queue <- b
+	d.pending++
+	if d.pending >= d.maxPending {
 		return d.drain()
 	}
 	return nil
 }
 func (d *nodeDecoder) drain() error {
-	b := d.pending[0]
-	<-b.done
-	d.pending = d.pending[1:]
-	var err error
-	for _, row := range b.rows {
-		if err = d.commit(row.raw, row.node, row.packed, row.removed, row.err); err != nil {
-			break
-		}
-	}
-	clear(b.scratch)
-	clear(b.compactScratch)
-	clear(b.rows)
-	b.rows = b.rows[:0]
-	clear(b.fields)
-	b.fields = b.fields[:0]
+	b := <-d.committed
+	d.pending--
 	d.free = append(d.free, b)
-	return err
+	return b.commitErr
 }
 func (d *nodeDecoder) finish() error {
 	if err := d.submit(); err != nil {
 		return err
 	}
-	for len(d.pending) > 0 {
+	for d.pending > 0 {
 		if err := d.drain(); err != nil {
 			return err
 		}
@@ -161,5 +178,6 @@ func (d *nodeDecoder) finish() error {
 }
 func (d *nodeDecoder) close() {
 	close(d.jobs)
+	close(d.queue)
 	d.workers.Wait()
 }

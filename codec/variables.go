@@ -53,15 +53,41 @@ type VariableResource struct {
 	UnsupportedKey string
 }
 
+// A scan of variable definitions or mode ancestry needs only these fields.
+// Respect overlay updates and tombstones without materializing cold rows.
+type variableNodeInfo struct {
+	kind, name          string
+	parent              ID
+	hasParent, hasModes bool
+}
+
+func (d *Document) variableNode(id ID) (variableNodeInfo, bool) {
+	if n, found := d.nodes[id]; found {
+		if n == nil {
+			return variableNodeInfo{}, false
+		}
+		return variableNodeInfo{n.Kind, n.Name, n.Parent, n.HasParent, n.hasVariableModes}, true
+	}
+	if n := d.compact.get(id); n != nil {
+		return variableNodeInfo{n.Kind, n.Name, n.Parent, n.HasParent, n.hasVariableModes}, true
+	}
+	return variableNodeInfo{}, false
+}
+
 // VariableResources 读取文档内变量及集合的原始含义。未支持的资源不会静默转成字面量。
 func (d *Document) VariableResources(ctx context.Context) ([]VariableResource, error) {
 	var result []VariableResource
-	for _, id := range d.order {
-		node := d.nodeRef(id)
-		if node.Kind != "VARIABLE" && node.Kind != "VARIABLE_SET" {
+	for i, id := range d.order {
+		if i&1023 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
+		node, ok := d.variableNode(id)
+		if !ok || (node.kind != "VARIABLE" && node.kind != "VARIABLE_SET") {
 			continue
 		}
-		resource := VariableResource{ID: id, Kind: node.Kind, Name: node.Name, Parent: node.Parent, Published: true}
+		resource := VariableResource{ID: id, Kind: node.kind, Name: node.name, Parent: node.parent, Published: true}
 		if err := d.VisitFields(ctx, id, func(field *kiwi.Field, raw []byte) error {
 			return resource.readField(ctx, field, raw)
 		}); err != nil {

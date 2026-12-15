@@ -37,11 +37,25 @@ func (d *Definition) ScanRecordArray(ctx context.Context, data []byte, name stri
 // Consumers should keep allocation hints bounded, since records can still be malformed.
 func (d *Definition) ScanRecordArrayWithCount(ctx context.Context, data []byte, name string,
 	reserve func(uint32), visit func(*Definition, []byte, []EncodedField) error, other func(*Field, []byte) error) error {
+	return d.ScanRecordArrayProgressive(ctx, data, nil, name, reserve, visit, other)
+}
+
+// ScanRecordArrayProgressive behaves like ScanRecordArrayWithCount, but a
+// non-nil channel publishes immutable prefix lengths of a fixed buffer.
+// The producer must close the channel on failure and must not depend on
+// the reader consuming every notification. Fields never expose unpublished
+// bytes, even by reslicing. The caller verifies final transport integrity.
+func (d *Definition) ScanRecordArrayProgressive(ctx context.Context, data []byte, available <-chan int, name string,
+	reserve func(uint32), visit func(*Definition, []byte, []EncodedField) error, other func(*Field, []byte) error) error {
 	target := d.byName[name]
 	if d.kind != kindMessage || target == nil || !target.array || target.child == nil || target.child.kind == kindEnum {
 		return fmt.Errorf("Kiwi %s 没有记录数组 %q", d.name, name)
 	}
 	r := cursor{ctx: ctx, data: data, document: d.name == "Message" && name == "nodeChanges"}
+	if available != nil {
+		r.data = data[:0:0]
+		r.progress = &scanProgress{data: data, available: available}
+	}
 	found := false
 	for {
 		id, err := r.uint32()
@@ -61,7 +75,7 @@ func (d *Definition) ScanRecordArrayWithCount(ctx context.Context, data []byte, 
 				return err
 			}
 			if other != nil {
-				if err := other(field, data[start:r.offset]); err != nil {
+				if err := other(field, r.data[start:r.offset]); err != nil {
 					return err
 				}
 			}

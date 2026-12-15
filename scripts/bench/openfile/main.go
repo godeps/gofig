@@ -26,10 +26,14 @@ func main() {
 	start := time.Now()
 	opener := fig.Open
 	if len(os.Args) == 3 {
-		if os.Args[2] != "compact" {
+		switch os.Args[2] {
+		case "compact":
+			opener = fig.OpenCompact
+		case "expanded":
+			opener = fig.OpenExpanded
+		default:
 			panic("unknown representation")
 		}
-		opener = fig.OpenCompact
 	}
 	doc, e := opener(context.Background(), f, s.Size())
 	if e != nil {

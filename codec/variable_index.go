@@ -136,7 +136,7 @@ func validVariableLiteral(value VariableValue) bool {
 
 // VariableModes 获取一个图层为其子树指定的模式，包括文档未附带定义的 GUID。
 func (d *Document) VariableModes(ctx context.Context, id ID, index *VariableIndex) (map[ID]ID, error) {
-	if node := d.nodeRef(id); node != nil && !node.hasVariableModes {
+	if node, ok := d.variableNode(id); ok && !node.hasModes {
 		return nil, nil
 	}
 	var selections []VariableModeSelection
@@ -190,8 +190,12 @@ func readVariableModeSelections(ctx context.Context, field *kiwi.Field, raw []by
 // EffectiveVariableModes 收集模式覆盖，最近的图层先决定一个集合的模式。
 func (d *Document) EffectiveVariableModes(ctx context.Context, id ID, index *VariableIndex) (map[ID]ID, error) {
 	result := make(map[ID]ID)
-	for node := d.nodeRef(id); node != nil; node = d.nodeRef(node.Parent) {
-		modes, err := d.VariableModes(ctx, node.ID, index)
+	for {
+		node, ok := d.variableNode(id)
+		if !ok {
+			break
+		}
+		modes, err := d.VariableModes(ctx, id, index)
 		if err != nil {
 			return nil, err
 		}
@@ -200,9 +204,10 @@ func (d *Document) EffectiveVariableModes(ctx context.Context, id ID, index *Var
 				result[set] = mode
 			}
 		}
-		if !node.HasParent {
+		if !node.hasParent {
 			break
 		}
+		id = node.parent
 	}
 	return result, nil
 }

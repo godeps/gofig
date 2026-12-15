@@ -36,22 +36,22 @@ type VariableScope struct {
 
 // Scope 返回真实图层的模式。只有保存了模式的图层才需要扫描记录或缓存。
 func (r *VariableResolver) Scope(ctx context.Context, id ID) (*VariableScope, error) {
-	node := r.document.nodeRef(id)
-	if node == nil {
+	node, ok := r.document.variableNode(id)
+	if !ok {
 		return &r.defaults, nil
 	}
 	if scope := r.scopes[id]; scope != nil {
 		return scope, nil
 	}
 	scope := &r.defaults
-	if node.HasParent {
+	if node.hasParent {
 		var err error
-		scope, err = r.Scope(ctx, node.Parent)
+		scope, err = r.Scope(ctx, node.parent)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if !node.hasVariableModes {
+	if !node.hasModes {
 		return scope, nil
 	}
 	next, err := r.LocalScope(ctx, scope, id)

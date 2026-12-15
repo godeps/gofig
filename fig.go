@@ -46,31 +46,33 @@ type Document struct {
 }
 
 // Open 读取文档。source 在整个编辑与保存期间需保持可读且内容不变。
+// Large sources use compact summaries. Both representations preserve all
+// editable records. Use OpenExpanded for workloads that touch most layers.
 func Open(ctx context.Context, source io.ReaderAt, size int64) (*Document, error) {
+	return openWith(ctx, source, size, figcodec.OpenAdaptiveDocument)
+}
+
+// OpenExpanded selects full node storage even for large documents.
+func OpenExpanded(ctx context.Context, source io.ReaderAt, size int64) (*Document, error) {
+	return openWith(ctx, source, size, figcodec.OpenDocument)
+}
+
+// OpenCompact forces compact source summaries with a sparse edit overlay
+// even for small documents. All records are decoded and validated.
+func OpenCompact(ctx context.Context, source io.ReaderAt, size int64) (*Document, error) {
+	return openWith(ctx, source, size, figcodec.OpenCompactDocument)
+}
+
+func openWith(ctx context.Context, source io.ReaderAt, size int64, open func(context.Context, *figcodec.Archive) (*figcodec.Document, error)) (*Document, error) {
 	archive, err := figcodec.OpenArchive(source, size)
 	if err != nil {
 		return nil, err
 	}
-	doc, err := figcodec.OpenDocument(ctx, archive)
+	doc, err := open(ctx, archive)
 	if err != nil {
 		return nil, err
 	}
 	return &Document{model: doc}, nil
-}
-
-// OpenCompact loads a fully validated editable document into a compact
-// immutable source model with a materialized-node overlay. It is opt-in;
-// workloads touching most nodes may benefit from the ordinary Open path.
-func OpenCompact(ctx context.Context, source io.ReaderAt, size int64) (*Document, error) {
-	archive, e := figcodec.OpenArchive(source, size)
-	if e != nil {
-		return nil, e
-	}
-	d, e := figcodec.OpenCompactDocument(ctx, archive)
-	if e != nil {
-		return nil, e
-	}
-	return &Document{model: d}, nil
 }
 
 // CompactStats reports how many nodes are materialized in the edit overlay.

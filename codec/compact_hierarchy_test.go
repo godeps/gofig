@@ -37,7 +37,7 @@ func TestCompactIndexedHierarchyMatchesSerial(t *testing.T) {
 	rng := rand.New(rand.NewSource(20261214))
 	for k := 0; k < 500; k++ {
 		d := &Document{nodes: map[ID]*Node{}, compact: newCompactStore(250)}
-		stacks := map[stackBits]*StackLayout{}
+		interner := newCompactInterner()
 		for i := 0; i < 250; i++ {
 			if i > 1 && rng.Intn(9) == 0 {
 				d.records = append(d.records, nil)
@@ -59,7 +59,7 @@ func TestCompactIndexedHierarchyMatchesSerial(t *testing.T) {
 			if k%7 == 0 && i == 249 {
 				n.Parent = id
 			}
-			d.compact.add(&n, stacks)
+			d.compact.add(&n, interner)
 			d.order = append(d.order, id)
 			d.records = append(d.records, nil)
 		}
