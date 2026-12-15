@@ -1,0 +1,12 @@
+{"compactions":0,"edits":0,"heapBytes":405599160,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":0,"ColdRows":315274,"OverlayEntries":0,"Tombstones":0}}
+{"compactions":2,"edits":10000,"heapBytes":412292672,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":1808,"ColdRows":315274,"OverlayEntries":1808,"Tombstones":0}}
+{"compactions":4,"edits":20000,"heapBytes":419452040,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":3616,"ColdRows":315274,"OverlayEntries":3616,"Tombstones":0}}
+{"compactions":7,"edits":30000,"heapBytes":422816896,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":1328,"ColdRows":315274,"OverlayEntries":1328,"Tombstones":0}}
+{"compactions":9,"edits":40000,"heapBytes":430265512,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":3136,"ColdRows":315274,"OverlayEntries":3136,"Tombstones":0}}
+{"compactions":12,"edits":50000,"heapBytes":434604424,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":848,"ColdRows":315274,"OverlayEntries":848,"Tombstones":0}}
+{"compactions":14,"edits":60000,"heapBytes":443892624,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":2656,"ColdRows":315274,"OverlayEntries":2656,"Tombstones":0}}
+{"compactions":17,"edits":70000,"heapBytes":451117912,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":368,"ColdRows":315274,"OverlayEntries":368,"Tombstones":0}}
+{"compactions":19,"edits":80000,"heapBytes":462239640,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":2176,"ColdRows":315274,"OverlayEntries":2176,"Tombstones":0}}
+{"compactions":21,"edits":90000,"heapBytes":474559760,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":3984,"ColdRows":315274,"OverlayEntries":3984,"Tombstones":0}}
+{"compactions":24,"edits":100000,"heapBytes":483102040,"overlay":{"Enabled":true,"LiveNodes":315274,"MaterializedNodes":1696,"ColdRows":315274,"OverlayEntries":1696,"Tombstones":0}}
+LONG_EDIT_OK edits=100000 compactions=24 elapsed=14.309683584s fixtureBytes=85671218 outputBytes=85990140

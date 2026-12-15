@@ -36,7 +36,7 @@ The core SDK, FIG read/write, preparation and remote client work with `CGO_ENABL
 ## Install
 
 ```sh
-go get github.com/godeps/gofig@v0.1.15
+go get github.com/godeps/gofig@v0.1.16
 ```
 
 ## SDK example
@@ -288,11 +288,17 @@ The response includes a `validationScope` field. The normal `query`,
 See [selective-read and renderer performance](docs/performance/selective-read.md)
 for exact scope, benchmark reproduction and remaining limitations.
 
-## Optional compact FIG editing and rectangle patches
+## Adaptive FIG editing and rectangle patches
 
-Use `fig.OpenCompact` or `gofig apply/query/render --compact` for the
-experimental full semantic FIG model with a sparse edit overlay. The normal
-representation remains default. For native editor integrations,
+Starting in v0.1.16, `fig.Open` uses compact source summaries and a sparse
+edit overlay for documents with at least 16,384 source records. Small
+documents retain expanded storage. Both paths fully decode and validate
+all records and preserve editing semantics. Use `fig.OpenExpanded` for
+workloads that traverse most layers, or `fig.OpenCompact` (CLI:
+`gofig apply/query/render --compact`) to force compact storage at any size.
+Low-level `codec.OpenDocument` retains expanded storage. See
+[adaptive Open measurements](docs/performance/adaptive-open-20261215.md).
+For native editor integrations,
 `render.NewPatchSession` emits replacement PNG rectangles for supported
 opaque aligned rectangles and falls back to full redraw otherwise.
 See [measured scope and results](docs/performance/compact-model-and-patches.md).

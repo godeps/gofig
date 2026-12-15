@@ -1,0 +1,460 @@
+{
+ "runs": 20,
+ "warmups": 2,
+ "binary_sha256": {
+  "prior": "c262df9603f939bbe9623821d45b9605920a516f5fba17abaf5397b813ff3a28",
+  "next": "3a070661cced633f6148d05db7d88002cfe63cd962ae8b7c576f4d89a45725f5"
+ },
+ "fixture": {
+  "material3": {
+   "sha256": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+   "samples": {
+    "prior": [
+     {
+      "elapsed_ns": 358578399,
+      "pages": 34,
+      "rss_kib": 154240
+     },
+     {
+      "elapsed_ns": 381015740,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 406271228,
+      "pages": 34,
+      "rss_kib": 152960
+     },
+     {
+      "elapsed_ns": 400852867,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 365375652,
+      "pages": 34,
+      "rss_kib": 152960
+     },
+     {
+      "elapsed_ns": 381791945,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 370042796,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 390425281,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 415939945,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 389980520,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 432913678,
+      "pages": 34,
+      "rss_kib": 152960
+     },
+     {
+      "elapsed_ns": 366890874,
+      "pages": 34,
+      "rss_kib": 152960
+     },
+     {
+      "elapsed_ns": 395129867,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 365819870,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 382213128,
+      "pages": 34,
+      "rss_kib": 152320
+     },
+     {
+      "elapsed_ns": 372886204,
+      "pages": 34,
+      "rss_kib": 154240
+     },
+     {
+      "elapsed_ns": 400176356,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 420758889,
+      "pages": 34,
+      "rss_kib": 154240
+     },
+     {
+      "elapsed_ns": 374811934,
+      "pages": 34,
+      "rss_kib": 153600
+     },
+     {
+      "elapsed_ns": 372471285,
+      "pages": 34,
+      "rss_kib": 152960
+     }
+    ],
+    "next": [
+     {
+      "elapsed_ns": 263365829,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 260681887,
+      "pages": 34,
+      "rss_kib": 106880
+     },
+     {
+      "elapsed_ns": 282595200,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 265626740,
+      "pages": 34,
+      "rss_kib": 102400
+     },
+     {
+      "elapsed_ns": 267403179,
+      "pages": 34,
+      "rss_kib": 103680
+     },
+     {
+      "elapsed_ns": 268194855,
+      "pages": 34,
+      "rss_kib": 106880
+     },
+     {
+      "elapsed_ns": 272458772,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 288764385,
+      "pages": 34,
+      "rss_kib": 103680
+     },
+     {
+      "elapsed_ns": 264917621,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 268726596,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 278117913,
+      "pages": 34,
+      "rss_kib": 103680
+     },
+     {
+      "elapsed_ns": 270717683,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 276183487,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 277062177,
+      "pages": 34,
+      "rss_kib": 105600
+     },
+     {
+      "elapsed_ns": 270768806,
+      "pages": 34,
+      "rss_kib": 103040
+     },
+     {
+      "elapsed_ns": 272386597,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 272477979,
+      "pages": 34,
+      "rss_kib": 103680
+     },
+     {
+      "elapsed_ns": 255949632,
+      "pages": 34,
+      "rss_kib": 106240
+     },
+     {
+      "elapsed_ns": 258642302,
+      "pages": 34,
+      "rss_kib": 106880
+     },
+     {
+      "elapsed_ns": 261959919,
+      "pages": 34,
+      "rss_kib": 106880
+     }
+    ]
+   },
+   "summary": {
+    "prior": {
+     "p50": 382.003,
+     "p95": 420.759,
+     "rss": 153600.0,
+     "max_rss": 154240
+    },
+    "next": {
+     "p50": 269.722,
+     "p95": 282.595,
+     "rss": 106240.0,
+     "max_rss": 106880
+    }
+   }
+  },
+  "nuxtui": {
+   "sha256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+   "samples": {
+    "prior": [
+     {
+      "elapsed_ns": 1979524282,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 1996576653,
+      "pages": 121,
+      "rss_kib": 605440
+     },
+     {
+      "elapsed_ns": 2133215529,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 1990142036,
+      "pages": 121,
+      "rss_kib": 603520
+     },
+     {
+      "elapsed_ns": 2036830414,
+      "pages": 121,
+      "rss_kib": 603520
+     },
+     {
+      "elapsed_ns": 2065563427,
+      "pages": 121,
+      "rss_kib": 603520
+     },
+     {
+      "elapsed_ns": 1872176268,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 2270792116,
+      "pages": 121,
+      "rss_kib": 604800
+     },
+     {
+      "elapsed_ns": 2127015201,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 1942465433,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 2119459302,
+      "pages": 121,
+      "rss_kib": 605440
+     },
+     {
+      "elapsed_ns": 1982597246,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 2096653775,
+      "pages": 121,
+      "rss_kib": 604800
+     },
+     {
+      "elapsed_ns": 2041282010,
+      "pages": 121,
+      "rss_kib": 604800
+     },
+     {
+      "elapsed_ns": 2031006890,
+      "pages": 121,
+      "rss_kib": 603520
+     },
+     {
+      "elapsed_ns": 2137345901,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 2182354404,
+      "pages": 121,
+      "rss_kib": 604800
+     },
+     {
+      "elapsed_ns": 1901764426,
+      "pages": 121,
+      "rss_kib": 604800
+     },
+     {
+      "elapsed_ns": 1947534340,
+      "pages": 121,
+      "rss_kib": 604160
+     },
+     {
+      "elapsed_ns": 1966734852,
+      "pages": 121,
+      "rss_kib": 604160
+     }
+    ],
+    "next": [
+     {
+      "elapsed_ns": 1346899872,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1356338435,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1396245560,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1412024916,
+      "pages": 121,
+      "rss_kib": 449920
+     },
+     {
+      "elapsed_ns": 1426398721,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1427440127,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1431129505,
+      "pages": 121,
+      "rss_kib": 451200
+     },
+     {
+      "elapsed_ns": 1330890794,
+      "pages": 121,
+      "rss_kib": 449920
+     },
+     {
+      "elapsed_ns": 1574615917,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1590860296,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1365437216,
+      "pages": 121,
+      "rss_kib": 449920
+     },
+     {
+      "elapsed_ns": 1431688306,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1393497343,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1430731320,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1643105854,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1712975947,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1754684558,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1599430944,
+      "pages": 121,
+      "rss_kib": 449920
+     },
+     {
+      "elapsed_ns": 1321723236,
+      "pages": 121,
+      "rss_kib": 450560
+     },
+     {
+      "elapsed_ns": 1377893722,
+      "pages": 121,
+      "rss_kib": 450560
+     }
+    ]
+   },
+   "summary": {
+    "prior": {
+     "p50": 2033.919,
+     "p95": 2182.354,
+     "rss": 604160.0,
+     "max_rss": 605440
+    },
+    "next": {
+     "p50": 1426.919,
+     "p95": 1712.976,
+     "rss": 450560.0,
+     "max_rss": 451200
+    }
+   }
+  }
+ },
+ "affinity": "20,22,24,26",
+ "go": "1.27.4",
+ "GOMAXPROCS": 4,
+ "CGO_ENABLED": 0
+}

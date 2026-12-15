@@ -1,0 +1,17 @@
+gold-preview 08:29:35
+{"ok":true,"nodeCount":3519,"validationProfile":"large-native-drawing","schemaVersion":1}
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.46
+	Maximum resident set size (kbytes): 96000
+	Exit status: 0
+material3 08:29:36
+{"schemaVersion":1,"ok":true,"nodeCount":87237,"validationProfile":"large-native-drawing"}
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:39.51
+	Maximum resident set size (kbytes): 516480
+	Exit status: 0
+nuxtui 08:30:16
+{"schemaVersion":1,"ok":true,"nodeCount":315274,"validationProfile":"large-native-drawing"}
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 7:44.61
+	Maximum resident set size (kbytes): 2803252
+	Exit status: 0
+fixtures/material3.fig: OK
+fixtures/nuxtui.fig: OK
