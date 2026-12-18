@@ -1,0 +1,51 @@
+name: Native Linux ARM64 verification
+
+# Manual release validation only. Public hosted runners use bundled fixtures;
+# the separately authorized large fixtures must be tested on the local host.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      GOMAXPROCS: "4"
+      GOFLAGS: "-p=2"
+      GOWORK: "off"
+      GOTOOLCHAIN: "local"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify actual architecture and fixtures
+        run: |
+          set -eux
+          test "$(uname -m)" = aarch64
+          uname -a
+          go version
+          test "$(go env GOARCH)" = arm64
+          git rev-parse HEAD
+          (cd testdata && sha256sum -c SHA256SUMS)
+          go mod verify
+      - name: Install native compiler and font dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake libfontconfig1-dev fonts-dejavu-core ghostscript
+          gcc --version
+          cmake --version
+      - name: Run bundled fixture native suite
+        run: |
+          unset GOFIG_TEST_REQUIRE_LARGE_FIXTURES
+          python3 scripts/build-native.py --test-font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+          find .local/fig-native -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec sha256sum {} +
+      - name: Build and execute native CLI
+        run: |
+          python3 scripts/build-native.py --target cli --output "$RUNNER_TEMP/gofig-native"
+          "$RUNNER_TEMP/gofig-native" capabilities
+          "$RUNNER_TEMP/gofig-native" capabilities | python3 -c 'import json,sys; assert json.load(sys.stdin)["nativeRenderer"] is True'
