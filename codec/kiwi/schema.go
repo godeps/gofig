@@ -43,6 +43,7 @@ type Definition struct {
 	denseID     []*Field
 	byName      map[string]*Field
 	floatFields int
+	uintFields  int
 }
 
 // Field 表示消息字段或结构成员。枚举成员也用它保存名称和值。
@@ -148,6 +149,15 @@ func decodeSchema(ctx context.Context, data []byte, indexed bool) (*Schema, erro
 				count++
 			}
 			d.floatFields = count
+			count = 0
+			for _, f := range d.fields {
+				if f.array || f.wire != wireUint32 {
+					count = 0
+					break
+				}
+				count++
+			}
+			d.uintFields = count
 		}
 	}
 	if r.offset != len(data) {

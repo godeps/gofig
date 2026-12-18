@@ -269,6 +269,9 @@ func (r *cursor) skip(field *Field, depth int) error {
 	if field.typ == typeFloat {
 		return r.skipFloats(int(count))
 	}
+	if field.typ == typeInt || field.typ == typeUint || (field.child != nil && field.child.kind == kindEnum) {
+		return r.skipUints(int(count))
+	}
 	for range count {
 		if err := r.skipValue(field, depth); err != nil {
 			return err
@@ -315,6 +318,9 @@ func (r *cursor) skipRecord(def *Definition, depth int) error {
 	if def.kind == kindStruct {
 		if def.floatFields > 0 {
 			return r.skipFloats(def.floatFields)
+		}
+		if def.uintFields > 0 {
+			return r.skipUints(def.uintFields)
 		}
 		for i := range def.fields {
 			if err := r.skip(&def.fields[i], depth); err != nil {

@@ -252,3 +252,62 @@ func (r *cursor) skipFloat() error {
 	_, err = r.take(3)
 	return err
 }
+
+// skipUints traverses repeated 32-bit varints (including zigzag and enum
+// wire values) without decoding their numeric values. It preserves the
+// uint32 reader's byte accounting, cancellation boundaries and invalid
+// fifth-byte checks. Commit consumed bytes even on failure.
+func (r *cursor) skipUints(count int) error {
+	data := r.data[r.offset:]
+	at := 0
+	reads := r.reads
+	for count > 0 {
+		// The local fast loop cannot cross the next cancellation check.
+		budget := int((1024 - (reads & 1023)) & 1023)
+		n := min(count, budget/5, (len(data)-at)/5)
+		for range n {
+			start := at
+			b := data[at]
+			at++
+			if b >= 128 {
+				b = data[at]
+				at++
+				if b >= 128 {
+					b = data[at]
+					at++
+					if b >= 128 {
+						b = data[at]
+						at++
+						if b >= 128 {
+							b = data[at]
+							at++
+							if b > 15 {
+								r.offset += at
+								r.reads = reads + uint32(at-start)
+								return errors.New("无效的 Kiwi uint32")
+							}
+						}
+					}
+				}
+			}
+			reads += uint32(at - start)
+		}
+		count -= n
+		if count == 0 {
+			break
+		}
+		// Slow-path one element near the cancellation boundary or EOF.
+		r.offset += at
+		r.reads = reads
+		if _, err := r.uint32(); err != nil {
+			return err
+		}
+		data = r.data[r.offset:]
+		at = 0
+		reads = r.reads
+		count--
+	}
+	r.offset += at
+	r.reads = reads
+	return nil
+}
