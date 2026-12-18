@@ -125,8 +125,9 @@ type compactNode struct {
 }
 
 type compactStore struct {
-	rows []compactNode
-	byID map[ID]int
+	rows  []compactNode
+	pages [][]compactNode // immutable after publication; populated on the first sparse repack
+	byID  map[ID]int
 }
 type stackBits struct {
 	Direction, PrimarySize, CounterSize, Justify, Align, AlignContent, Flow, Unsupported string
@@ -154,6 +155,9 @@ func (s *compactStore) get(id ID) *compactNode {
 	i, ok := s.byID[id]
 	if !ok {
 		return nil
+	}
+	if s.pages != nil {
+		return &s.pages[i/compactPageSize][i%compactPageSize]
 	}
 	return &s.rows[i]
 }
@@ -342,7 +346,7 @@ type CompactStats struct {
 func (d *Document) CompactStats() CompactStats {
 	result := CompactStats{Enabled: d.compact != nil, LiveNodes: len(d.order)}
 	if d.compact != nil {
-		result.ColdRows = len(d.compact.rows)
+		result.ColdRows = len(d.compact.byID)
 		result.OverlayEntries = len(d.nodes)
 	}
 	for _, n := range d.nodes {

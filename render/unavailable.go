@@ -2,7 +2,10 @@
 
 package render
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // Renderer 是独立的画布渲染上下文。
 type Renderer struct{}
@@ -56,9 +59,13 @@ func (r *Renderer) MeasureTextBox(_ context.Context, _ Draw, _ float32) (float32
 	return 0, 0, false
 }
 
-// MeasureFlex 在未链接原生库的构建中不可用。
-func MeasureFlex(_ context.Context, _ FlexFrame, _ []FlexItem) (Layout, []Layout, error) {
-	return Layout{}, nil, ErrUnavailable
+// MeasureFlex 在纯 Go 构建中使用可移植布局引擎。
+func MeasureFlex(ctx context.Context, frame FlexFrame, items []FlexItem) (Layout, []Layout, error) {
+	size, layout, err := MeasurePortableFlex(ctx, frame, items)
+	if errors.Is(err, ErrPortableFlexUnsupported) {
+		err = errors.Join(ErrUnavailable, err)
+	}
+	return size, layout, err
 }
 
 // MeasureParagraph 在未链接原生渲染器时无法测量段落。

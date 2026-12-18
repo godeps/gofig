@@ -29,7 +29,7 @@ func renderWithBackend(ctx context.Context, backend string, fonts []string, shap
 	if err != nil {
 		return nil, err
 	}
-	r := &raster.Renderer{}
+	r := &raster.Renderer{PixelSnap: true}
 	for _, d := range f.Draws {
 		if d.Op == render.Text {
 			if shapeText {
@@ -46,4 +46,11 @@ func renderWithBackend(ctx context.Context, backend string, fonts []string, shap
 		}
 	}
 	return r.PNG(ctx, f)
+}
+
+func defaultBackend() string {
+	if nativeBuild {
+		return "skia"
+	}
+	return "raster"
 }

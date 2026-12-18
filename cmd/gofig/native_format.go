@@ -455,5 +455,5 @@ func renderNative(ctx context.Context, input, idText, dest string, viewport prev
 	if e = publishFile(dest, func(w io.Writer) error { _, e := w.Write(png); return e }); e != nil {
 		return e
 	}
-	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": dest})
+	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": dest, "backend": backend})
 }

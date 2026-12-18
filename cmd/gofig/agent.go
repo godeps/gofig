@@ -142,10 +142,15 @@ func describeAgent(cmd string, args []string, out, stderr io.Writer) error {
 		}
 		result["preparedBundleProfiles"] = []string{"ordinary", "large", "compact"}
 		result["commands"] = []string{"create", "inspect", "query", "lookup", "tree", "apply", "validate", "prepare", "analyze", "merge", "render", "version", "capabilities", "tools", "schema", "pack", "unpack", "import", "export", "diff", "recover"}
-		result["renderRequiresNative"] = true // default backend, retained for older clients
+		result["renderRequiresNative"] = false
+		result["defaultRenderBackend"] = defaultBackend()
+		result["availableRenderBackends"] = []string{"raster"}
+		if nativeBuild {
+			result["availableRenderBackends"] = []string{"skia", "raster"}
+		}
 		result["pureRenderer"] = true
 		result["renderBackends"] = []string{"skia", "raster", "native", "pure"}
-		result["preferredRenderBackends"] = []string{"skia", "raster"}
+		result["preferredRenderBackends"] = result["availableRenderBackends"]
 		result["renderBackendAliases"] = map[string]string{"native": "skia", "pure": "raster"}
 		result["rasterRenderer"] = true
 		result["rasterTextShaping"] = true
@@ -568,7 +573,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	input := f.String("input", "", "source FIG")
 	idText := f.String("id", "", "node ID")
 	dest := f.String("output", "", "new PNG")
-	backend := f.String("backend", "skia", "skia or raster (native/pure aliases supported)")
+	backend := f.String("backend", "auto", "auto, skia or raster (native/pure aliases supported)")
 	projection := f.String("projection", "auto", "auto, direct or fig (native source projection)")
 	shapeText := f.Bool("shape-text", false, "use OpenType shaping with raster and explicit fonts")
 	x := f.Float64("x", 0, "viewport x")
@@ -586,6 +591,11 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 		return agentErr("invalid_arguments", errors.New("unknown projection"))
 	}
 	switch *backend {
+	case "auto":
+		*backend = defaultBackend()
+		if *shapeText {
+			*backend = "raster"
+		}
 	case "native":
 		*backend = "skia"
 	case "pure":
@@ -634,7 +644,7 @@ func renderAgent(ctx context.Context, args []string, out, stderr io.Writer) erro
 	if err := publishFile(*dest, func(w io.Writer) error { _, e := w.Write(png); return e }); err != nil {
 		return err
 	}
-	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": *dest})
+	return writeJSON(out, map[string]any{"schemaVersion": 1, "ok": true, "output": *dest, "backend": *backend})
 }
 func publishFile(dest string, write func(io.Writer) error) error {
 	if dest == "" {

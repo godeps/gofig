@@ -59,7 +59,13 @@ func (d *Definition) Rewrite(ctx context.Context, raw []byte, replacements map[s
 			return nil, fmt.Errorf("Kiwi 字段 %s.%s 含有未读字节", d.name, name)
 		}
 	}
-	result := make([]byte, 0, len(raw))
+	capacity := len(raw)
+	if len(replacements) == 1 {
+		for _, v := range replacements {
+			capacity += min(len(v)+5, 256)
+		}
+	}
+	result := make([]byte, 0, capacity)
 	err := d.walkReplacements(ctx, raw, func(name string) bool {
 		_, exists := replacements[name]
 		return exists

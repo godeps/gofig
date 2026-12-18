@@ -66,11 +66,11 @@ func newNodeDecoder(ctx context.Context, count uint32, reuseNodes bool, commit f
 				}
 			}
 			b.commitErr = err
-			clear(b.scratch)
-			clear(b.compactScratch)
+			// readNodeInto initializes the entire node, and each packed row is
+			// assigned before use. The bounded batches live only during Open.
+			// Keep error and optional pointers on the row itself zeroed.
 			clear(b.rows)
 			b.rows = b.rows[:0]
-			clear(b.fields)
 			b.fields = b.fields[:0]
 			d.committed <- b
 		}

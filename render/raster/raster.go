@@ -214,7 +214,7 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 		return nil, err
 	}
 	for i, d := range f.Draws {
-		if err := admitWithShaping(d, r != nil && r.Shaping != nil); err != nil {
+		if err := admitFrameDraw(d, r != nil && r.Shaping != nil); err != nil {
 			return nil, fmt.Errorf("draw %d (op %d): %w", i, d.Op, err)
 		}
 	}
@@ -225,6 +225,8 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 		clip       image.Rectangle
 		groupAlpha uint8
 		opacity    bool
+		group      render.Draw
+		mask       *image.RGBA
 	}
 	stack := []state{{canvas: dst, clip: dst.Bounds()}}
 	var layerPixels int64
@@ -248,10 +250,65 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 			d.StrokeWidth, d.Radius = 0, 0
 			d.StrokeAlign, d.StrokeJoin, d.StrokeCap = "", "", ""
 		}
+		if d.Op == render.BeginClip && complexClip(d) {
+			region, err := clipBounds(ctx, clip, d)
+			if err != nil {
+				return fail(err)
+			}
+			if layerPixels+2*area(region) > 32<<20 {
+				return fail(errors.New("clip layer budget exceeded"))
+			}
+			layerPixels += 2 * area(region)
+			mask := image.NewRGBA(region)
+			if err := silhouette(ctx, mask, d); err != nil {
+				return fail(err)
+			}
+			copyLayer := image.NewRGBA(region)
+			draw.Draw(copyLayer, region, target, region.Min, draw.Src)
+			stack = append(stack, state{canvas: copyLayer, clip: region, mask: mask, group: d})
+			continue
+		}
 		switch d.Op {
+		case render.BeginEffectGroup:
+			if layerPixels+2*area(clip) > 32<<20 {
+				return fail(errors.New("effect layer budget exceeded"))
+			}
+			layerPixels += area(clip)
+			stack = append(stack, state{canvas: image.NewRGBA(clip), clip: clip, group: d})
+			continue
+		case render.ShadowShape:
+			if err := shadow(ctx, target, clip, d, layerPixels); err != nil {
+				return fail(err)
+			}
+			continue
+		case render.Ellipse:
+			if d.Transform[1] != 0 || d.Transform[3] != 0 || d.Arc != nil {
+				d.Encoded = outline(d, true)
+				if err := path(ctx, target, clip, d, &gradientPixels); err != nil {
+					return fail(err)
+				}
+				continue
+			}
+		case render.Rectangle:
+			if d.IndependentCorners {
+				d.Encoded = outline(d, false)
+				if err := path(ctx, target, clip, d, &gradientPixels); err != nil {
+					return fail(err)
+				}
+				continue
+			}
 		case render.EndGroup:
 			stack = stack[:len(stack)-1]
-			if current.opacity {
+			if current.mask != nil || current.group.Op == render.BeginEffectGroup {
+				parent := stack[len(stack)-1]
+				if err := finishLayer(ctx, parent.canvas, current.canvas, current.mask, current.group); err != nil {
+					return fail(err)
+				}
+				layerPixels -= area(current.clip)
+				if current.mask != nil {
+					layerPixels -= area(current.clip)
+				}
+			} else if current.opacity {
 				parent := stack[len(stack)-1]
 				if !current.clip.Empty() {
 					draw.DrawMask(parent.canvas, current.clip, current.canvas, current.clip.Min, image.NewUniform(color.Alpha{A: current.groupAlpha}), image.Point{}, draw.Over)
