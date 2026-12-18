@@ -189,8 +189,6 @@ func pdfBitmap(ctx context.Context, p *pdfFile, raw []byte, pixels *int64) (pdfI
 	var rgb, mask bytes.Buffer
 	rw := zlib.NewWriter(&rgb)
 	mw := zlib.NewWriter(&mask)
-	defer rw.Close()
-	defer mw.Close()
 	rrow := make([]byte, width*3)
 	mrow := make([]byte, width)
 	opaque := true
