@@ -850,7 +850,16 @@ static bool beginEffect(SkCanvas* canvas, const PeekDraw& draw, const SkMatrix& 
     auto previous = canvas->getLocalToDevice();
     canvas->save();
     canvas->concat(transform);
-    canvas->saveLayer(nullptr, &paint);
+    // ARM64 Skia can accumulate two 8-bit rounding steps across blur passes.
+    // Keep foreground samples in half precision until final compositing.
+#if defined(__aarch64__)
+    if (draw.effect_mode == 3 || draw.effect_mode == 4) {
+        canvas->saveLayer(SkCanvas::SaveLayerRec(nullptr, &paint, SkCanvas::kF16ColorType));
+    } else
+#endif
+    {
+        canvas->saveLayer(nullptr, &paint);
+    }
     canvas->setMatrix(previous);
     return true;
 }
