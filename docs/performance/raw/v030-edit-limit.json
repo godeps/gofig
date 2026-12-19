@@ -1,0 +1,152 @@
+{
+  "baseline": "9479cd6bb19e4e346d9f0559fc0c19d3224d117a",
+  "candidate": "6fdf52a58b3b8a9f2a36e2b43e4f0d35df2c01fe",
+  "nuxtuiSHA256": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361",
+  "method": "Linux amd64, Xeon E5-2673 v4, Go 1.28rc1, CGO_ENABLED=0, GOMEMLIMIT=800MiB, GOMAXPROCS=4, taskset -c 21,27,34,37, scripts/bench/longedit, /usr/bin/time -f %M",
+  "runs": [
+    {
+      "version": "old",
+      "heapBytesEach10k": [
+        405582016,
+        426558416,
+        432860552,
+        434700704,
+        441173784,
+        444217496,
+        451875280,
+        456943960,
+        465973288,
+        476324784,
+        482876072
+      ],
+      "peakRSSKiB": 885140,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=11.250761727s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "new",
+      "heapBytesEach10k": [
+        405461080,
+        426436440,
+        432756528,
+        434578200,
+        441051760,
+        444094992,
+        451752536,
+        456821696,
+        465850832,
+        476202152,
+        421867112
+      ],
+      "peakRSSKiB": 823436,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=11.090088287s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "new",
+      "heapBytesEach10k": [
+        405462344,
+        426419144,
+        432757904,
+        434579784,
+        441053392,
+        444097568,
+        451754024,
+        456823616,
+        465852720,
+        476204472,
+        421869064
+      ],
+      "peakRSSKiB": 824236,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=10.683282787s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "old",
+      "heapBytesEach10k": [
+        405577000,
+        426535096,
+        432897752,
+        434701088,
+        441174488,
+        444218872,
+        451876240,
+        456944408,
+        465973816,
+        476325296,
+        482876568
+      ],
+      "peakRSSKiB": 883928,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=11.557659207s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "old",
+      "heapBytesEach10k": [
+        405582016,
+        426540352,
+        432878808,
+        434700128,
+        441173624,
+        444216904,
+        451874560,
+        456944792,
+        465973928,
+        476325504,
+        482876952
+      ],
+      "peakRSSKiB": 885676,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=12.074111055s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "new",
+      "heapBytesEach10k": [
+        405457840,
+        426414896,
+        432772568,
+        434575808,
+        441048472,
+        444092024,
+        451749008,
+        456817864,
+        465847544,
+        476198624,
+        421863600
+      ],
+      "peakRSSKiB": 825600,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=11.035245484s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "new",
+      "heapBytesEach10k": [
+        405461576,
+        426418472,
+        432776112,
+        434579608,
+        441053120,
+        444095520,
+        451752984,
+        456822496,
+        465851280,
+        476202648,
+        421867560
+      ],
+      "peakRSSKiB": 826616,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=11.153503176s fixtureBytes=85671218 outputBytes=85990140"
+    },
+    {
+      "version": "old",
+      "heapBytesEach10k": [
+        405578184,
+        426554408,
+        432875328,
+        434696312,
+        441169952,
+        444212560,
+        451870360,
+        456939088,
+        465968432,
+        476319912,
+        482871136
+      ],
+      "peakRSSKiB": 886732,
+      "result": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=11.281638314s fixtureBytes=85671218 outputBytes=85990140"
+    }
+  ]
+}
