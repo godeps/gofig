@@ -1,6 +1,7 @@
 package prepare
 
 import (
+	"math"
 	"testing"
 
 	figcodec "github.com/godeps/gofig/codec"
@@ -60,7 +61,9 @@ func TestRotatedTransformUsesThePlacedBoxAndAffineOrigin(t *testing.T) {
 	if err := projectPlacement(plain, node); err != nil {
 		t.Fatal(err)
 	}
-	if layer["rotation"] != float64(-90) || layer["flipX"] != true || layer["x"] != -12.625000000000002 || layer["y"] != -8.875 {
+	x, xok := layer["x"].(float64)
+	y, yok := layer["y"].(float64)
+	if layer["rotation"] != float64(-90) || layer["flipX"] != true || !xok || !yok || !(math.Abs(x+12.625) <= 1e-12 && math.Abs(y+8.875) <= 1e-12) {
 		t.Fatalf("wrong mirrored pivot: %v", layer)
 	}
 	if layer["x"] == plain["x"] || layer["y"] == plain["y"] {

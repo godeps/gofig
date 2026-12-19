@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Discover finds a bounded, repeatably ordered set of common open-source font
+// Discover finds a bounded, repeatably ordered set of installed font
 // files in platform font directories. A supplied list of roots replaces the
 // defaults, useful for applications with custom packaged font directories.
 // It does not invoke a shell, download fonts or traverse symlinked directories.
@@ -28,6 +28,7 @@ func Discover(roots ...string) []string {
 	names := []string{
 		"alibabapuhuiti", "alibabapuhuisans", "阿里巴巴普惠体", "阿里普惠体", "alibabasans", "阿里巴巴西文字体", "阿里巴巴普惠体西文", "notosanssc", "notosanstc", "notosansjp", "notosanskr", "notosanscjk", "sourcehansans",
 		"notoserifcjk", "sourcehanserif", "lxgwwenkai", "sarasa", "wenquanyi", "droidsansfallback", "alimamashuhei", "alimamafangyuan", "alimamadongfang", "alimamadaoli", "alimamalingdong", "阿里妈妈数黑体", "阿里妈妈方圆体", "阿里妈妈东方大楷", "阿里妈妈刀隶体", "阿里妈妈灵动体", "dingtalkjinbu", "dingtalksans", "钉钉进步体",
+		"hiraginosansgb", "stheiti", "pingfang", "msyh", "simhei", "simsun",
 		"notonaskharabic", "notosansdevanagari", "notosans", "notoserif", "inter", "roboto", "opensans",
 		"sourcesans3", "ibmplexsans", "dejavusans", "liberationsans", "lato", "montserrat", "poppins", "ubuntu",
 		"jetbrainsmono", "firasans", "cascadiacode",

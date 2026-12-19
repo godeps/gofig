@@ -14,11 +14,12 @@ import (
 	"testing"
 
 	"github.com/godeps/gofig/codec/kiwi"
+	"github.com/godeps/gofig/internal/testfixture"
 )
 
 func openFixture(t testing.TB, name string) *Archive {
 	t.Helper()
-	file, err := os.Open(filepath.Join("..", "testdata", "fixtures", name+".fig"))
+	file, err := os.Open(testfixture.Require(t, filepath.Join("..", "testdata", "fixtures", name+".fig")))
 	if err != nil {
 		t.Fatal(err)
 	}

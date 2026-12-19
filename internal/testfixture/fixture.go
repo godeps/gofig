@@ -11,7 +11,7 @@ import (
 
 // Require returns path unchanged. Only the two deliberately unbundled fixtures
 // may be absent, and a full parity run can require them explicitly.
-func Require(t *testing.T, path string) string {
+func Require(t testing.TB, path string) string {
 	t.Helper()
 	switch filepath.Base(path) {
 	case "material3.fig", "nuxtui.fig":

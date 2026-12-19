@@ -97,7 +97,11 @@ func (n Node) PolygonOutline() (GeometryPath, error) {
 			smoothing = min(smoothing, budget/c.extent-1)
 		}
 	}
-	smoothing = max(0, smoothing)
+	// A saturated edge has no space for transition curves. Rounding a
+	// shared edge budget on ARM64 can leave a positive sub-ULP residue.
+	if smoothing < 1e-12 {
+		smoothing = 0
+	}
 	path := GeometryPath{WindingRule: "NONZERO"}
 	var position polygonPoint
 	line := func(p polygonPoint) {

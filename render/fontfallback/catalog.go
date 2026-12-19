@@ -134,7 +134,7 @@ func (c *Catalog) Faces() []FaceInfo {
 }
 
 // NewDefault loads installed families from a deterministic, bounded
-// allowlist of common open-source fonts, plus optional explicit paths. Files
+// allowlist of locally installed fonts, plus optional explicit paths. Files
 // are never downloaded. Absence of system fonts is not fatal: the Go project's
 // freely redistributable Latin font is used as the last resort.
 func NewDefault(explicit ...string) (*Catalog, error) {
