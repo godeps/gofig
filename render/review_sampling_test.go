@@ -37,3 +37,20 @@ func TestReviewSamplingWithinSurfaceAndLayerBudgets(t *testing.T) {
 		})
 	}
 }
+
+func TestForegroundPrecisionBudget(t *testing.T) {
+	f := Frame{Width: 88, Height: 58, Draws: []Draw{{Op: BeginEffectGroup, Transform: [6]float32{1, 0, 0, 0, 1, 0}, Effect: &Effect{Mode: EffectBlur, Sigma: 2.58}}, {Op: EndGroup}}}
+	var precise bool
+	if _, e := f.rasterPlan(t.Context(), false, &precise); e != nil || !precise {
+		t.Fatal(precise, e)
+	}
+	f.Width, f.Height = 4096, 4096
+	if _, e := f.rasterPlan(t.Context(), false, &precise); e != nil || precise {
+		t.Fatal(precise, e)
+	}
+	f.Width, f.Height = 88, 58
+	f.Draws = nil
+	if _, e := f.rasterPlan(t.Context(), false, &precise); e != nil || precise {
+		t.Fatal(precise, e)
+	}
+}

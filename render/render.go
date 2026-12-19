@@ -317,6 +317,11 @@ func (f Frame) validate(ctx context.Context) error {
 // Supersample only when the high-resolution surface and nested offscreen layers
 // also fit the renderer's existing allocation budgets.
 func (f Frame) rasterSampling(ctx context.Context, review bool) (int, error) {
+	return f.rasterPlan(ctx, review, nil)
+}
+
+func (f Frame) rasterPlan(ctx context.Context, review bool, precise *bool) (int, error) {
+	var foregroundBlur bool
 	edge, pixels := 4096, 16<<20
 	if review {
 		edge, pixels = 8192, 32_000_000
@@ -349,6 +354,9 @@ func (f Frame) rasterSampling(ctx context.Context, review bool) (int, error) {
 			}
 			switch draw.Op {
 			case BeginOpacityGroup, BeginEffectGroup:
+				if draw.Op == BeginEffectGroup && draw.Effect.Mode == EffectBlur {
+					foregroundBlur = true
+				}
 				bytes := layerBytes(f, draw)
 				layers += bytes
 				peak = max(peak, layers)
@@ -424,9 +432,22 @@ func (f Frame) rasterSampling(ctx context.Context, review bool) (int, error) {
 		return 0, err
 	}
 	if review && f.Width*f.Height <= (16<<20)/4 && peak <= (128<<20)/4 {
+		if precise != nil {
+			*precise = foregroundBlur && f.precisionFits(peak, 2)
+		}
 		return 2, ctx.Err()
 	}
+	if precise != nil {
+		*precise = foregroundBlur && f.precisionFits(peak, 1)
+	}
 	return 1, ctx.Err()
+}
+
+// F16 doubles offscreen storage and requires a final N32 conversion.
+// Keep the ordinary renderer when the additional buffers exceed the budget.
+func (f Frame) precisionFits(peak int64, sampling int) bool {
+	pixels := int64(f.Width) * int64(f.Height)
+	return (peak*2+pixels*8)*int64(sampling*sampling)+pixels*4 <= 128<<20
 }
 
 // noiseStep mirrors CanvasKit's per-node grid and its 12,000-cell area budget.

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -154,7 +155,12 @@ func (r *Renderer) raster(ctx context.Context, frame Frame, format RasterFormat,
 	if format < FormatPNG || format > FormatReferenceJPEG {
 		return nil, errors.New("FIG 预览编码格式无效")
 	}
-	sampling, err := frame.rasterSampling(ctx, review)
+	var precise bool
+	sampling, err := frame.rasterPlan(ctx, review, &precise)
+	var highPrecision C.int
+	if runtime.GOARCH == "arm64" && precise {
+		highPrecision = 1
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +174,7 @@ func (r *Renderer) raster(ctx context.Context, frame Frame, format RasterFormat,
 		return nil, ErrUnavailable
 	}
 	var result C.PeekPNG
-	ok := C.peek_render_raster(r.native, C.uint32_t(format), C.int(sampling), C.int(frame.Width), C.int(frame.Height), C.uint32_t(frame.BackgroundARGB),
+	ok := C.peek_render_raster(r.native, C.uint32_t(format), C.int(sampling), highPrecision, C.int(frame.Width), C.int(frame.Height), C.uint32_t(frame.BackgroundARGB),
 		unsafe.SliceData(draws), C.size_t(len(draws)), (*C.uint8_t)(unsafe.Pointer(unsafe.SliceData(buffer))),
 		C.size_t(len(buffer)), unsafe.SliceData(stops), C.size_t(len(stops)), &result)
 	defer C.free(unsafe.Pointer(result.data))

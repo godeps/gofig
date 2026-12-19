@@ -182,7 +182,7 @@ typedef struct {
 
 PeekRenderer* peek_renderer_create(const PeekSpan*, size_t, const char*, size_t);
 void peek_renderer_close(PeekRenderer*);
-int peek_render_raster(PeekRenderer*, uint32_t, int, int, int, uint32_t, const PeekDraw*, size_t,
+int peek_render_raster(PeekRenderer*, uint32_t, int, int, int, int, uint32_t, const PeekDraw*, size_t,
                     const uint8_t*, size_t, const PeekColorStop*, size_t, PeekPNG*);
 int peek_emoji_image(PeekRenderer*, const char*, size_t, PeekPNG*);
 int peek_has_font_family(PeekRenderer*, const char*);

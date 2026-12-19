@@ -850,16 +850,7 @@ static bool beginEffect(SkCanvas* canvas, const PeekDraw& draw, const SkMatrix& 
     auto previous = canvas->getLocalToDevice();
     canvas->save();
     canvas->concat(transform);
-    // ARM64 Skia can accumulate two 8-bit rounding steps across blur passes.
-    // Keep foreground samples in half precision until final compositing.
-#if defined(__aarch64__)
-    if (draw.effect_mode == 3 || draw.effect_mode == 4) {
-        canvas->saveLayer(SkCanvas::SaveLayerRec(nullptr, &paint, SkCanvas::kF16ColorType));
-    } else
-#endif
-    {
-        canvas->saveLayer(nullptr, &paint);
-    }
+    canvas->saveLayer(nullptr, &paint);
     canvas->setMatrix(previous);
     return true;
 }
@@ -1375,12 +1366,17 @@ int peek_emoji_image(PeekRenderer* renderer, const char* utf8, size_t length, Pe
     }
 }
 
-int peek_render_raster(PeekRenderer* renderer, uint32_t format, int sampling, int width, int height, uint32_t background,
+int peek_render_raster(PeekRenderer* renderer, uint32_t format, int sampling, int highPrecision, int width, int height, uint32_t background,
                     const PeekDraw* draws, size_t count, const uint8_t* data, size_t size,
                     const PeekColorStop* stops, size_t stopCount, PeekPNG* output) {
     try {
         if (sampling != 1 && sampling != 2) return 0;
-        auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width * sampling, height * sampling));
+        // The blur filter evaluates in the destination surface's color type.
+        // Keep fractional channels through compositing, then encode normal N32.
+        const int w = width * sampling, h = height * sampling;
+        auto surface = SkSurfaces::Raster(highPrecision
+            ? SkImageInfo::Make(w, h, kRGBA_F16_SkColorType, kPremul_SkAlphaType)
+            : SkImageInfo::MakeN32Premul(w, h));
         if (!surface) return 0;
         auto canvas = surface->getCanvas();
         canvas->clear(background);
@@ -1389,7 +1385,7 @@ int peek_render_raster(PeekRenderer* renderer, uint32_t format, int sampling, in
         if (!drawRange(renderer, canvas, draws, count, 0, count, data, size, stops, stopCount, resources, 0)) return 0;
         auto image = surface->makeImageSnapshot();
         if (!image) return 0;
-        if (sampling == 2) {
+        if (sampling == 2 || highPrecision) {
             auto downsampled = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height));
             if (!downsampled) return 0;
             auto target = downsampled->getCanvas();
