@@ -218,7 +218,13 @@ func (r *Renderer) Raster(ctx context.Context, f render.Frame) (*image.RGBA, err
 			return nil, fmt.Errorf("draw %d (op %d): %w", i, d.Op, err)
 		}
 	}
-	dst := image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))
+	return r.rasterRegion(ctx, f, image.Rect(0, 0, f.Width, f.Height))
+}
+
+// rasterRegion preserves world coordinates for validated draws and clips
+// all intermediate layers to the supplied sampling region.
+func (r *Renderer) rasterRegion(ctx context.Context, f render.Frame, region image.Rectangle) (*image.RGBA, error) {
+	dst := image.NewRGBA(region)
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(ink(f.BackgroundARGB)), image.Point{}, draw.Src)
 	type state struct {
 		canvas     *image.RGBA

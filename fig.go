@@ -169,3 +169,7 @@ func (d *Document) Write(ctx context.Context, output io.Writer) error {
 func (d *Document) NewLayoutSession(renderer *render.Renderer) *preview.LayoutSession {
 	return preview.NewLayoutSession(d.model, renderer)
 }
+
+// RepackSource moves edited records into independent pages at an idle point.
+// It temporarily requires space for a second copy of the live wire bytes.
+func (d *Document) RepackSource(ctx context.Context) (bool, error) { return d.model.RepackSource(ctx) }

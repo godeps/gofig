@@ -89,6 +89,9 @@ func readFontFeatures(ctx context.Context, fields []kiwi.EncodedField) ([]FontFe
 
 // IsFontFeatureField 判断 Kiwi 字段是否影响 OpenType 字形特性。
 func IsFontFeatureField(field string) bool {
+	if !strings.HasPrefix(field, "fontVariant") {
+		return field == "toggledOnOTFeatures" || field == "toggledOffOTFeatures"
+	}
 	for _, option := range fontBooleans {
 		if option.field == field {
 			return true
@@ -99,7 +102,7 @@ func IsFontFeatureField(field string) bool {
 			return true
 		}
 	}
-	return field == "toggledOnOTFeatures" || field == "toggledOffOTFeatures"
+	return false
 }
 
 // FontFeaturesFromFields 解释整层文字或字形区间的 OpenType 属性。

@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"image"
+	"image/png"
 	"math"
 
 	"github.com/godeps/gofig/render"
@@ -42,6 +43,8 @@ type TileSession struct {
 
 type tileKey struct {
 	op                 render.Operation
+	effect             render.Effect
+	halo               int
 	bounds             image.Rectangle
 	transform          [6]float32
 	width, height      float32
@@ -100,7 +103,11 @@ func tileKeys(ctx context.Context, f render.Frame, shaping bool) ([]tileKey, boo
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		if err := admitWithShaping(d, shaping); err != nil {
+		if d.Op == render.BeginEffectGroup {
+			if admitFrameDraw(d, shaping) != nil {
+				return nil, false, nil
+			}
+		} else if err := admitWithShaping(d, shaping); err != nil {
 			return nil, false, nil
 		}
 		// Integer rectangles, clipping and isolated normal-opacity
@@ -118,6 +125,30 @@ func tileKeys(ctx context.Context, f render.Frame, shaping bool) ([]tileKey, boo
 			keys = append(keys, tileKey{op: d.Op, bounds: g.bounds})
 			parent := &stack[len(stack)-1]
 			parent.bounds = parent.bounds.Union(g.bounds)
+			continue
+		}
+		if d.Op == render.BeginEffectGroup {
+			// Each of three box passes samples at most ceil(sigma) pixels.
+			t := d.Transform
+			sigma := float64(d.Effect.Sigma) * max(math.Hypot(float64(t[0]), float64(t[1])), math.Hypot(float64(t[3]), float64(t[4])))
+			if sigma > 64 {
+				return nil, false, nil
+			}
+			halo := 3 * int(math.Ceil(sigma))
+			if d.Effect.Mode == render.EffectDrop {
+				shift := offset(d)
+				if shift.X < -256 || shift.X > 256 || shift.Y < -256 || shift.Y > 256 {
+					return nil, false, nil
+				}
+				halo += max(shift.X, -shift.X, shift.Y, -shift.Y)
+			}
+			pixels := 2 * area(current.clip)
+			if layerPixels+pixels > 32<<20 {
+				return nil, false, nil
+			}
+			layerPixels += pixels
+			stack = append(stack, group{begin: len(keys), clip: current.clip, pixels: pixels})
+			keys = append(keys, tileKey{op: d.Op, transform: t, effect: *d.Effect, halo: halo})
 			continue
 		}
 		if d.Op == render.BeginOpacityGroup || d.Op == render.BeginClip {
@@ -279,12 +310,28 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		s.fonts != s.renderer.Fonts || s.shaping != s.renderer.Shaping || s.pixelSnap != s.renderer.PixelSnap || len(s.previous) != len(keys) {
 		return full()
 	}
+	// Summing filter supports is conservative for both nested and
+	// independent groups. Include the previous frame for moves and shrinkage.
+	halo, oldHalo := 0, 0
+	hasEffects := false
+	for i, k := range keys {
+		halo += k.halo
+		oldHalo += s.previous[i].halo
+		hasEffects = hasEffects || k.op == render.BeginEffectGroup
+	}
+	halo = max(halo, oldHalo)
+	if halo > s.size {
+		return full()
+	}
 	cols := (f.Width + s.size - 1) / s.size
 	rows := (f.Height + s.size - 1) / s.size
 	dirty := make([]bool, cols*rows)
 	count := 0
 	mark := func(b image.Rectangle) {
-		b = b.Intersect(canvas)
+		if b.Empty() {
+			return
+		}
+		b = b.Inset(-halo).Intersect(canvas)
 		if b.Empty() {
 			return
 		}
@@ -326,6 +373,33 @@ func (s *TileSession) Render(ctx context.Context, f render.Frame) (TileUpdate, e
 		}
 		x, y := (i%cols)*s.size, (i/cols)*s.size
 		region := image.Rect(x, y, min(x+s.size, f.Width), min(y+s.size, f.Height))
+		if hasEffects {
+			// Re-evaluate the dependency margin, publish only the tile interior.
+			// Keep all group delimiters and absolute coordinates.
+			sample := region.Inset(-halo).Intersect(canvas)
+			sub := f
+			sub.Draws = nil
+			for j, k := range keys {
+				switch k.op {
+				case render.BeginClip, render.BeginOpacityGroup, render.BeginEffectGroup, render.EndGroup:
+				default:
+					if !k.bounds.Overlaps(sample) {
+						continue
+					}
+				}
+				sub.Draws = append(sub.Draws, f.Draws[j])
+			}
+			im, err := s.renderer.rasterRegion(ctx, sub, sample)
+			if err != nil {
+				return TileUpdate{}, err
+			}
+			var out bytes.Buffer
+			if err := png.Encode(&out, im.SubImage(region)); err != nil {
+				return TileUpdate{}, err
+			}
+			result.Tiles = append(result.Tiles, render.Patch{Rect: region, PNG: out.Bytes(), Draws: len(sub.Draws)})
+			continue
+		}
 		tile := render.Frame{Width: region.Dx(), Height: region.Dy(), BackgroundARGB: f.BackgroundARGB}
 		for j, k := range keys {
 			group := k.op == render.BeginClip || k.op == render.BeginOpacityGroup || k.op == render.EndGroup

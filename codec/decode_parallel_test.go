@@ -16,7 +16,7 @@ import (
 func TestParallelDecodeMatchesSerial(t *testing.T) {
 	old := runtime.GOMAXPROCS(1)
 	defer runtime.GOMAXPROCS(old)
-	for _, name := range []string{"slots", "material3"} {
+	for _, name := range []string{"slots", "gold-preview", "material3"} {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			a := openFixture(t, name)

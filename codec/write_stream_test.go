@@ -79,3 +79,57 @@ func TestStreamedEditMatchesBufferedCanvasAndPreservesResources(t *testing.T) {
 		}
 	}
 }
+
+func TestRepackSourcePreservesEditedWire(t *testing.T) {
+	ctx := t.Context()
+	d, e := OpenCompactDocument(ctx, openFixture(t, "gold-preview"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if ok, e := d.RepackSource(ctx); e != nil || ok {
+		t.Fatal(ok, e)
+	}
+	id := d.Pages()[0]
+	if e = d.Rename(ctx, id, "first"); e != nil {
+		t.Fatal(e)
+	}
+	d.blobs = append(d.blobs, []byte{3, 5, 7})
+	original := d.canvas
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, e = d.RepackSource(cancelled); !errors.Is(e, context.Canceled) || d.canvas != original {
+		t.Fatal("cancelled repack published")
+	}
+	var before, after bytes.Buffer
+	if e = d.Write(ctx, &before); e != nil {
+		t.Fatal(e)
+	}
+	for range 2 {
+		if ok, e := d.RepackSource(ctx); e != nil || !ok {
+			t.Fatal(ok, e)
+		}
+	}
+	if e = d.Write(ctx, &after); e != nil {
+		t.Fatal(e)
+	}
+	decode := func(b *bytes.Buffer) []byte {
+		a, e := OpenArchive(bytes.NewReader(b.Bytes()), int64(b.Len()))
+		if e != nil {
+			t.Fatal(e)
+		}
+		c, e := a.ReadCanvas(ctx)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return c.Data
+	}
+	if !bytes.Equal(decode(&before), decode(&after)) {
+		t.Fatal("repacking changed wire data")
+	}
+	if e = d.Rename(ctx, id, "second"); e != nil {
+		t.Fatal(e)
+	}
+	if e = d.Write(ctx, io.Discard); e != nil {
+		t.Fatal(e)
+	}
+}

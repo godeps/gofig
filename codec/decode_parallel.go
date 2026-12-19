@@ -44,9 +44,12 @@ type nodeDecoder struct {
 }
 
 func newNodeDecoder(ctx context.Context, count uint32, reuseNodes bool, commit func([]byte, *Node, *compactNode, bool, error) error) *nodeDecoder {
-	workers := min(4, runtime.GOMAXPROCS(0)-1)
-	if count < parallelNodeThreshold || workers < 1 {
+	workers := min(6, runtime.GOMAXPROCS(0)-1)
+	if count < 2048 || workers < 1 {
 		return nil
+	}
+	if count < parallelNodeThreshold {
+		workers = min(workers, 3)
 	}
 	d := &nodeDecoder{ctx: ctx, jobs: make(chan *nodeDecodeBatch, workers), maxPending: workers * 2, reuseNodes: reuseNodes, commit: commit}
 	// A single ordered consumer builds the index while the scanner

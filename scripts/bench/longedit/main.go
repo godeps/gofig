@@ -61,6 +61,11 @@ func main() {
 		if changed {
 			compactions++
 		}
+		if i+1 == count {
+			if changed, err := d.RepackSource(ctx); err != nil || !changed {
+				panic(fmt.Sprintf("repack failed: %v", err))
+			}
+		}
 		if (i+1)%10000 == 0 {
 			sample(i+1, compactions)
 		}

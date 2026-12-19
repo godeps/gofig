@@ -190,9 +190,7 @@ func readDefinition(r *cursor, def *Definition, remaining uint32, indexed bool) 
 	def.kind = kind
 	def.fields = make([]Field, count)
 	def.byName = make(map[string]*Field, count)
-	if kind != kindStruct {
-		def.byID = make(map[uint32]*Field, count)
-	}
+	var largest uint32
 	for i := range def.fields {
 		field := &def.fields[i]
 		if err := readSchemaField(r, field); err != nil {
@@ -202,27 +200,27 @@ func readDefinition(r *cursor, def *Definition, remaining uint32, indexed bool) 
 			return fmt.Errorf("重复的 Kiwi 字段名 %q", field.Name)
 		}
 		def.byName[field.Name] = field
-		if def.byID == nil {
-			continue
-		}
-		// 枚举允许多个名字指向同一个值，读取时沿用上游的最后一个名字。
-		if def.kind == kindMessage && (field.id == 0 || def.byID[field.id] != nil) {
+		largest = max(largest, field.id)
+	}
+	if kind == kindStruct || count == 0 {
+		return nil
+	}
+	// Dense schemas need only one index. Sparse IDs never size allocations.
+	if largest < 4096 && largest+1 <= count*4 && (indexed || largest < 512) {
+		def.denseID = make([]*Field, largest+1)
+	} else {
+		def.byID = make(map[uint32]*Field, count)
+	}
+	for i := range def.fields {
+		field := &def.fields[i]
+		if kind == kindMessage && (field.id == 0 || def.fieldByID(field.id) != nil) {
 			return fmt.Errorf("无效或重复的 Kiwi 字段编号 %d", field.id)
 		}
-		def.byID[field.id] = field
-	}
-	// Compile a bounded dense dispatch table only for reasonably compact
-	// schemas. Sparse or huge field numbers retain the original map.
-	if indexed && len(def.byID) > 0 {
-		var largest uint32
-		for id := range def.byID {
-			largest = max(largest, id)
-		}
-		if largest < 4096 && uint64(largest)+1 <= uint64(len(def.byID))*4 {
-			def.denseID = make([]*Field, int(largest)+1)
-			for id, f := range def.byID {
-				def.denseID[id] = f
-			}
+		// Enum aliases keep the last name.
+		if def.denseID != nil {
+			def.denseID[field.id] = field
+		} else {
+			def.byID[field.id] = field
 		}
 	}
 	return nil

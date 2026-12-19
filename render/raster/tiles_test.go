@@ -300,3 +300,49 @@ func TestShapedTileParity(t *testing.T) {
 	r.Shaping = c
 	check(true)
 }
+
+func TestEffectTileParity(t *testing.T) {
+	r := &Renderer{}
+	s, _ := NewTileSession(r, 64)
+	end := render.Draw{Op: render.EndGroup}
+	group := shape(render.BeginEffectGroup, 0, 0, 0, 0, 0)
+	group.Effect = &render.Effect{Mode: render.EffectBlur, Sigma: 3, Color: [4]float32{1, 0, 0, 1}}
+	f := render.Frame{Width: 640, Height: 512, BackgroundARGB: 0xff113344, Draws: []render.Draw{
+		shape(render.BeginClip, 72, 55, 300, 300, 0), group, shape(render.Rectangle, 119, 119, 42, 43, 0xff336699), end, end,
+		shape(render.Rectangle, 530, 20, 40, 40, 0xff123456)}}
+	dst := image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))
+	check := func(full bool) {
+		t.Helper()
+		u, e := s.Render(t.Context(), f)
+		if e != nil || u.Full != full || len(u.Tiles) == 0 {
+			t.Fatalf("full %v patches %d err %v", u.Full, len(u.Tiles), e)
+		}
+		applyTiles(t, dst, u)
+		data, e := r.PNG(t.Context(), f)
+		if e != nil {
+			t.Fatal(e)
+		}
+		im, e := png.Decode(bytes.NewReader(data))
+		if e != nil {
+			t.Fatal(e)
+		}
+		want := image.NewRGBA(dst.Bounds())
+		draw.Draw(want, want.Bounds(), im, image.Point{}, draw.Src)
+		equalPixels(t, dst, want)
+	}
+	check(true)
+	f.Draws[2].Transform[2] = 75
+	check(false)
+	group.Effect.Mode = render.EffectDrop
+	group.Effect.X = 13
+	group.Effect.Y = -9
+	check(false)
+	group.Effect.Mode = render.EffectDecalBlur
+	group.Effect.Sigma = 5
+	check(false)
+	group.Effect.Mode = render.EffectErase
+	check(false)
+	group.Effect.Mode = render.EffectBlur
+	group.Effect.Sigma = 32
+	check(true)
+}

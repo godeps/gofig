@@ -126,6 +126,7 @@ type Document struct {
 	records           [][]byte
 	blobs             [][]byte
 	sourceBlobCount   int
+	pagedSource       bool
 	nodes             map[ID]*Node
 	compact           *compactStore // immutable source summaries, present in compact mode
 	sharedNodes       map[ID]*Node  // 事务起点的只读索引，首次写入时复制记录概要。
@@ -251,33 +252,7 @@ func decodeDocument(ctx context.Context, archive *Archive, canvas *Canvas, mode 
 		}
 		node, removed, err := readNode(ctx, fields)
 		return commit(raw, node, nil, removed, err)
-	}, func(field *kiwi.Field, raw []byte) error {
-		if field.Name != "blobs" {
-			return nil
-		}
-		if doc.blobs != nil {
-			return errors.New("FIG 文档的 Blob 数组重复")
-		}
-		doc.blobs = make([][]byte, 0)
-		return field.VisitRecords(ctx, raw, func(def *kiwi.Definition, encoded []byte) error {
-			if len(doc.blobs) >= 1_000_000 {
-				return kiwi.ErrLimit
-			}
-			var payload []byte
-			if err := def.Visit(ctx, encoded, func(field *kiwi.Field, data []byte) error {
-				if field.Name != "bytes" {
-					return nil
-				}
-				var err error
-				payload, err = readScalar[[]byte](ctx, field, data)
-				return err
-			}); err != nil {
-				return err
-			}
-			doc.blobs = append(doc.blobs, payload)
-			return nil
-		})
-	})
+	}, func(f *kiwi.Field, raw []byte) error { return doc.readBlobs(ctx, f, raw) })
 	if err != nil {
 		return nil, err
 	}
@@ -517,4 +492,32 @@ func (d *Document) validateParents(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (doc *Document) readBlobs(ctx context.Context, field *kiwi.Field, raw []byte) error {
+	if field.Name != "blobs" {
+		return nil
+	}
+	if doc.blobs != nil {
+		return errors.New("FIG 文档的 Blob 数组重复")
+	}
+	doc.blobs = make([][]byte, 0)
+	return field.VisitRecords(ctx, raw, func(def *kiwi.Definition, encoded []byte) error {
+		if len(doc.blobs) >= 1_000_000 {
+			return kiwi.ErrLimit
+		}
+		var payload []byte
+		if err := def.Visit(ctx, encoded, func(field *kiwi.Field, data []byte) error {
+			if field.Name != "bytes" {
+				return nil
+			}
+			var err error
+			payload, err = readScalar[[]byte](ctx, field, data)
+			return err
+		}); err != nil {
+			return err
+		}
+		doc.blobs = append(doc.blobs, payload)
+		return nil
+	})
 }

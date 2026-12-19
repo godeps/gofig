@@ -93,7 +93,7 @@ func (d *Definition) ScanRecordArrayProgressive(ctx context.Context, data []byte
 			// record kinds the hint is conservatively capped by remaining bytes.
 			reserve(min(count, uint32(min(len(data)-r.offset, int(MaxNodeRecords)))))
 		}
-		if err := r.scanRecords(field.child, count, visit); err != nil {
+		if err := r.scanWindowed(field.child, count, visit); err != nil {
 			return err
 		}
 		found = true

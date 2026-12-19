@@ -300,7 +300,7 @@ func (d *Document) Write(ctx context.Context, output io.Writer) error {
 }
 
 func (d *Document) writeEdited(ctx context.Context, output io.Writer) error {
-	if len(d.canvas.Data) >= 64<<20 {
+	if len(d.canvas.Data) >= 64<<20 || d.pagedSource {
 		return d.writeEditedStream(ctx, output)
 	}
 	field := d.message.Field("nodeChanges")
