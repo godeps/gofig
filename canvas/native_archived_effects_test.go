@@ -88,16 +88,26 @@ func TestNativeArchivedEffectsAgainstPublishedExports(t *testing.T) {
 			if got.Bounds() != want.Bounds() {
 				t.Fatalf("%s bounds %v, want %v", name, got.Bounds(), want.Bounds())
 			}
+			var peak, bad, total int
 			for y := 0; y < got.Bounds().Dy(); y++ {
 				for x := 0; x < got.Bounds().Dx(); x++ {
 					a := color.NRGBAModel.Convert(got.At(x, y)).(color.NRGBA)
 					b := color.NRGBAModel.Convert(want.At(x, y)).(color.NRGBA)
 					for _, pair := range [][2]uint8{{a.R, b.R}, {a.G, b.G}, {a.B, b.B}, {a.A, b.A}} {
-						if int(pair[0])-int(pair[1]) > 1 || int(pair[1])-int(pair[0]) > 1 {
-							t.Fatalf("%s pixel (%d,%d) got %v, published %v", name, x, y, a, b)
+						delta := int(pair[0]) - int(pair[1])
+						if delta < 0 {
+							delta = -delta
+						}
+						peak = max(peak, delta)
+						total += delta
+						if delta > 1 {
+							bad++
 						}
 					}
 				}
+			}
+			if bad > 0 {
+				t.Errorf("%s: %d channels exceed 1, max %d, sum abs %d", name, bad, peak, total)
 			}
 			tested++
 			target := n.Children[1]

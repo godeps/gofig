@@ -36,7 +36,7 @@ jobs:
       - name: Install native compiler and font dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake libfontconfig1-dev fonts-dejavu-core ghostscript
+          sudo apt-get install -y --no-install-recommends build-essential cmake libfontconfig1-dev fonts-dejavu-core fonts-droid-fallback fonts-noto-cjk ghostscript
           gcc --version
           cmake --version
       - name: Run bundled fixture native suite
