@@ -2,6 +2,7 @@ package kiwi
 
 import (
 	"context"
+	"fmt"
 	"math/rand"
 	"testing"
 )
@@ -66,6 +67,27 @@ func TestSkipUintsProgressiveBoundaries(t *testing.T) {
 		r := cursor{ctx: t.Context(), data: data[:split:split], progress: &scanProgress{data: data, available: ch}}
 		if err := r.skipUints(9); err != nil || r.offset != len(data) || int(r.reads) != len(data) {
 			t.Fatalf("split %d: offset=%d reads=%d err=%v", split, r.offset, r.reads, err)
+		}
+	}
+}
+
+func TestUint32FastPathMatchesChecked(t *testing.T) {
+	for _, start := range []uint32{0, 1, 1023, 1024, 1025, ^uint32(0)} {
+		for _, data := range [][]byte{nil, {0}, {127}, {128}, {255, 255, 255, 255, 15}, {255, 255, 255, 255, 16}} {
+			for _, cancelled := range []bool{false, true} {
+				ctx, cancel := context.WithCancel(t.Context())
+				if cancelled {
+					cancel()
+				}
+				a := cursor{data: data, ctx: ctx, reads: start}
+				b := a
+				x, e := a.uint32()
+				y, f := b.checkedUint32()
+				cancel()
+				if x != y || a.reads != b.reads || a.offset != b.offset || fmt.Sprint(e) != fmt.Sprint(f) {
+					t.Fatalf("start=%d bytes=%x cancelled=%t: %v/%v vs %v/%v", start, data, cancelled, x, e, y, f)
+				}
+			}
 		}
 	}
 }

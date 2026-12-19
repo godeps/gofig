@@ -75,7 +75,19 @@ func (r *cursor) byte() (byte, error) {
 	return value, nil
 }
 
+// Most wire tags fit in one byte. Stay within the published prefix and
+// leave the first read of each cancellation interval to the checked reader.
 func (r *cursor) uint32() (uint32, error) {
+	if r.reads&1023 != 0 && r.offset < len(r.data) {
+		if v := r.data[r.offset]; v < 128 {
+			r.reads++
+			r.offset++
+			return uint32(v), nil
+		}
+	}
+	return r.checkedUint32()
+}
+func (r *cursor) checkedUint32() (uint32, error) {
 	r.reads++
 	if r.reads&1023 == 1 {
 		if err := r.ctx.Err(); err != nil {
