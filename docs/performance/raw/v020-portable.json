@@ -1,0 +1,563 @@
+{
+  "baseline": "7487da441ddcced95b0793d308702b1a8fb3dbd7",
+  "candidate": "a73c7fe0bf85c291f0fa8616279a5237e37ec60b",
+  "go": "go1.28rc1 linux/amd64",
+  "cpu": "Intel Xeon E5-2673 v4",
+  "GOMAXPROCS": 4,
+  "affinity": [
+    21,
+    27,
+    34,
+    37
+  ],
+  "order": [
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base",
+    "base",
+    "rc",
+    "rc",
+    "base"
+  ],
+  "inputs": {
+    "slots": "5d3c0855b44db5552c8ac801225062b5f4d88bed08fc7e1a72b829cbb00b29a6",
+    "gold-preview": "8e54efe5f1e11a1bf3cce669a4de8e3fa42047f4325472da2d8cd3b152c2da33",
+    "circle-text": "12a05af1b42508258eba3ed3de22672e4fe49237894b2851b7f838a52d3acb40",
+    "material3": "75c99e40a4a0e62db6e8f1127ef586369cc6737bd8c9f6369191ce7431f43519",
+    "nuxtui": "add13fd8037ea2d1c3df1e86a224425b0c11dfa093f102a60b9e122ac8ea4361"
+  },
+  "fileOpenNs": {
+    "base-gold-preview": [
+      56200914,
+      48408448,
+      86741797,
+      55260852,
+      53932464,
+      53708828,
+      54190231,
+      55537337,
+      51880884,
+      49634423,
+      49909551,
+      50225213,
+      54061007,
+      50550046,
+      50950349,
+      57490088,
+      49612148,
+      91051390,
+      50143807,
+      54415105
+    ],
+    "base-material3": [
+      317747108,
+      239856822,
+      240720563,
+      321207694,
+      358456809,
+      272492618,
+      270654826,
+      257094930,
+      296522314,
+      254435418,
+      241431875,
+      333259150,
+      381651138,
+      270142261,
+      262850967,
+      287943509,
+      280702699,
+      370465890,
+      331614081,
+      292561422
+    ],
+    "base-nuxtui": [
+      1430701169,
+      1466358818,
+      1356178548,
+      1524474870,
+      1542002113,
+      1372529082,
+      1228425818,
+      1331482646,
+      1220769079,
+      1326410384,
+      1379173431,
+      1570523073,
+      1718642093,
+      1263763075,
+      1291243485,
+      1281915133,
+      1341642972,
+      1792043260,
+      1382872369,
+      1258175637
+    ],
+    "base-slots": [
+      5095290,
+      4296555,
+      6968099,
+      5102279,
+      7095758,
+      4137900,
+      4816111,
+      4877917,
+      4372122,
+      4790452,
+      4285082,
+      4142150,
+      4203756,
+      4589510,
+      4930325,
+      4767935,
+      4574502,
+      4461195,
+      7033036,
+      6552268
+    ],
+    "rc-gold-preview": [
+      50517402,
+      53514931,
+      69581933,
+      55695503,
+      68050941,
+      89460753,
+      55528362,
+      55785320,
+      49842910,
+      60529688,
+      73732323,
+      89645014,
+      81237753,
+      55111516,
+      52184026,
+      55541919,
+      49203027,
+      47762848,
+      54544569,
+      52281836
+    ],
+    "rc-material3": [
+      269527900,
+      250178965,
+      303226758,
+      270160631,
+      262946591,
+      288766324,
+      258597633,
+      272478211,
+      235248345,
+      253931220,
+      296057314,
+      282100874,
+      356692548,
+      399757827,
+      298633454,
+      253491703,
+      249570255,
+      293302601,
+      258364812,
+      305757493
+    ],
+    "rc-nuxtui": [
+      1293051347,
+      1197199680,
+      1417561309,
+      1305565180,
+      1408460419,
+      1461311236,
+      1447403361,
+      1289224737,
+      1309003154,
+      1231672403,
+      1412090272,
+      1306350750,
+      1451560046,
+      1536768330,
+      1344171609,
+      1222960124,
+      1365342968,
+      1453292672,
+      1291072312,
+      1252394783
+    ],
+    "rc-slots": [
+      7714867,
+      4790853,
+      4785483,
+      8035999,
+      4751927,
+      5455744,
+      4771026,
+      5045843,
+      4125136,
+      4593444,
+      4437888,
+      7219232,
+      6701496,
+      8183891,
+      4788818,
+      4346794,
+      4395072,
+      4065931,
+      6837877,
+      4566069
+    ]
+  },
+  "longEdit": {
+    "base": {
+      "summary": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=15.358499047s fixtureBytes=85671218 outputBytes=85990140",
+      "samples": [
+        {
+          "compactions": 0,
+          "edits": 0,
+          "heapBytes": 405582248,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 0,
+            "ColdRows": 315274,
+            "OverlayEntries": 0,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 2,
+          "edits": 10000,
+          "heapBytes": 412276088,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 1808,
+            "ColdRows": 315274,
+            "OverlayEntries": 1808,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 4,
+          "edits": 20000,
+          "heapBytes": 419435104,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 3616,
+            "ColdRows": 315274,
+            "OverlayEntries": 3616,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 7,
+          "edits": 30000,
+          "heapBytes": 422799960,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 1328,
+            "ColdRows": 315274,
+            "OverlayEntries": 1328,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 9,
+          "edits": 40000,
+          "heapBytes": 430248608,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 3136,
+            "ColdRows": 315274,
+            "OverlayEntries": 3136,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 12,
+          "edits": 50000,
+          "heapBytes": 434588480,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 848,
+            "ColdRows": 315274,
+            "OverlayEntries": 848,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 14,
+          "edits": 60000,
+          "heapBytes": 443876712,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 2656,
+            "ColdRows": 315274,
+            "OverlayEntries": 2656,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 17,
+          "edits": 70000,
+          "heapBytes": 451100016,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 368,
+            "ColdRows": 315274,
+            "OverlayEntries": 368,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 19,
+          "edits": 80000,
+          "heapBytes": 462222000,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 2176,
+            "ColdRows": 315274,
+            "OverlayEntries": 2176,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 21,
+          "edits": 90000,
+          "heapBytes": 474542488,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 3984,
+            "ColdRows": 315274,
+            "OverlayEntries": 3984,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 24,
+          "edits": 100000,
+          "heapBytes": 483084768,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 1696,
+            "ColdRows": 315274,
+            "OverlayEntries": 1696,
+            "Tombstones": 0
+          }
+        }
+      ],
+      "peakKiB": 1075800
+    },
+    "rc": {
+      "summary": "LONG_EDIT_OK edits=100000 compactions=24 elapsed=9.819828872s fixtureBytes=85671218 outputBytes=85990140",
+      "samples": [
+        {
+          "compactions": 0,
+          "edits": 0,
+          "heapBytes": 405581928,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 0,
+            "ColdRows": 315274,
+            "OverlayEntries": 0,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 2,
+          "edits": 10000,
+          "heapBytes": 426540040,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 1808,
+            "ColdRows": 315274,
+            "OverlayEntries": 1808,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 4,
+          "edits": 20000,
+          "heapBytes": 432915904,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 3616,
+            "ColdRows": 315274,
+            "OverlayEntries": 3616,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 7,
+          "edits": 30000,
+          "heapBytes": 434700664,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 1328,
+            "ColdRows": 315274,
+            "OverlayEntries": 1328,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 9,
+          "edits": 40000,
+          "heapBytes": 441173696,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 3136,
+            "ColdRows": 315274,
+            "OverlayEntries": 3136,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 12,
+          "edits": 50000,
+          "heapBytes": 444218464,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 848,
+            "ColdRows": 315274,
+            "OverlayEntries": 848,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 14,
+          "edits": 60000,
+          "heapBytes": 451875704,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 2656,
+            "ColdRows": 315274,
+            "OverlayEntries": 2656,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 17,
+          "edits": 70000,
+          "heapBytes": 456945120,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 368,
+            "ColdRows": 315274,
+            "OverlayEntries": 368,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 19,
+          "edits": 80000,
+          "heapBytes": 465974736,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 2176,
+            "ColdRows": 315274,
+            "OverlayEntries": 2176,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 21,
+          "edits": 90000,
+          "heapBytes": 476326216,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 3984,
+            "ColdRows": 315274,
+            "OverlayEntries": 3984,
+            "Tombstones": 0
+          }
+        },
+        {
+          "compactions": 24,
+          "edits": 100000,
+          "heapBytes": 482877440,
+          "overlay": {
+            "Enabled": true,
+            "LiveNodes": 315274,
+            "MaterializedNodes": 1696,
+            "ColdRows": 315274,
+            "OverlayEntries": 1696,
+            "Tombstones": 0
+          }
+        }
+      ],
+      "peakKiB": 943636
+    }
+  },
+  "preview": {
+    "circle-text": {
+      "ssim": 0.997424,
+      "sha256": {
+        "pure2": "99d03ef49a81246182edeb032ad999c2998f3789df178a58b77caeedddd33b00",
+        "native2": "26868c6f591ba0230c227e43943979b93d7fee40625c8577999122cb64b37c75"
+      }
+    },
+    "gold-preview": {
+      "ssim": 0.99763,
+      "sha256": {
+        "pure2": "593169535239c6cea05761029792b05682ed280e0e9f5d761491a7fee658132b",
+        "native2": "29c406eb6c9699df3ab588e39a1a6bccb682f56d57722f33b72e9d0eb9fe5b0c"
+      }
+    },
+    "slots": {
+      "ssim": 0.999615,
+      "sha256": {
+        "pure2": "0b99fe887fe34f4e3dab47056754611d5f1f41ccb7d42e0f841dabc53cee57fb",
+        "native2": "abb57c6d4a06a9b4219bbbd0d2a7ec31ceb6f0bd916df2034cc23e14c63777fa"
+      }
+    }
+  }
+}

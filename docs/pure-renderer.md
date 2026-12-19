@@ -1,8 +1,7 @@
 # Raster preview backend
 
 The optional `render/raster` package implements `render.PNGBackend` without
-CGO. Both backends consume `render.Frame`; native Skia remains the default
-for CLI rendering and professional output. The pure backend has approximate
+CGO. Both backends consume `render.Frame`; the CLI selects Skia when linked and Raster otherwise. The pure backend has approximate
 geometry/text sampling and is not guaranteed to match Skia pixels.
 
 ```go
@@ -16,10 +15,15 @@ Pass an immutable fontfallback catalog for text, or nil for shapes-only
 frames. The renderer never installs fonts. It validates the whole frame and
 its own drawing allowlist before rasterization. It returns no PNG if an
 unsupported visible feature, invalid resource or cancellation is detected.
-Normal-opacity groups and rectangular clips are supported; unsupported
-effects, masks, angular/diamond gradients, rotations of non-path shapes,
-non-normal blend modes and tile sampling must use native or be reported
-explicitly. Linear/radial gradients, nonzero vector paths and uniform solid
+The full-frame renderer supports opacity groups, rounded and path clips,
+inverse clips, rotated full ellipses, independent corner radii, drop shadows,
+blur and destination-out erasure. The blur approximates a Gaussian with
+three separable box filters on premultiplied color. Large kernels and
+shadows crossing viewport edges may differ from Skia. Inner and ring
+shadows, arbitrary masks, partial ellipse arcs, angular/diamond gradients,
+general blend modes and tiled images remain outside this subset. Unsupported
+draws return an error before PNG publication. Tile updates use full-frame
+rendering for the new effects and masks. Linear/radial gradients, nonzero vector paths and uniform solid
 rectangular borders are supported within the bounded paint subset. Basic text uses the existing pure-Go wrap policy without silently
 shrinking the source font. Advanced shaping is opt-in as described below.
 
@@ -32,7 +36,10 @@ gofig render --backend raster --input sample.fig --id 1:2 \
 Independent native .gofig sources now use direct scene projection;
 compatibility-backed documents keep the FIG adapter. See [visual export](visual-export.md). Image assets are decoded once per frame by content hash, with
 bounded per-image and total pixel budgets. There is no global decoded-image
-cache. The CLI's default remains native; callers must opt into this subset.
+cache. CLI `--backend auto` follows the build. Explicit `--backend skia` requires
+a native build. `--shape-text` with auto selects Raster and requires font files.
+Raster previews in the CLI enable pixel snapping. The SDK keeps strict
+integer coordinates unless the host enables snapping.
 
 
 ## Tiled updates

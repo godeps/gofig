@@ -36,7 +36,7 @@ The core SDK, FIG read/write, preparation and remote client work with `CGO_ENABL
 ## Install
 
 ```sh
-go get github.com/godeps/gofig@v0.1.16
+go get github.com/godeps/gofig@v0.2.0
 ```
 
 ## SDK example
@@ -90,6 +90,36 @@ go run ./cmd/gofig resize --input input.fig --id 1:36 --width 640 --height 120 -
 # Create a poster with an editable text layer and an image layer.
 go run ./cmd/gofig compose --image photo.png --title 'Hello' --output poster.fig
 ```
+
+### Render a FIG without native dependencies
+
+The v0.2.0 CLI selects Raster in a pure Go build and Skia in a native build.
+Use `capabilities` to read `defaultRenderBackend` and `availableRenderBackends`.
+Successful render responses include the backend used. A specific request for
+an unavailable backend fails before publishing a file.
+
+From the repository root, try the bundled examples with a new output path.
+
+```sh
+CGO_ENABLED=0 go build -o bin/gofig ./cmd/gofig
+bin/gofig capabilities
+bin/gofig render --input testdata/fixtures/gold-preview.fig --id 0:1 \
+  --width 1270 --height 760 --pixels-width 1270 --pixels-height 760 --output gold.png
+bin/gofig render --input testdata/fixtures/slots.fig --id 13:14 \
+  --width 1000 --height 1200 --pixels-width 1000 --pixels-height 1200 --output slots.png
+```
+
+Raster handles supported stack layouts, rounded and vector clips, inverse
+clips, full ellipses under affine transforms, blur, drop shadows and erase
+groups. Fractional axis-aligned previews use pixel snapping. See
+[the renderer guide](docs/pure-renderer.md) for limits and
+[the v0.2.0 release notes](docs/releases/v0.2.0.md) for runtime coverage.
+
+For long editing sessions, call `doc.RecompactIfNeeded(ctx, 4096)` at an
+idle point. The budget counts materialized entries. After the first
+conversion to 128-row pages, sparse updates copy only touched pages.
+Structural edits rebuild the index. Modified FIG records still require
+memory until the document is saved, reopened and released.
 
 ## Converter and prepared bundles
 

@@ -13,6 +13,7 @@ err = catalog.DrawLine(image, "精确对话稿5def94 ORIENTAL STUDIO", fixed.P(1
 | Family (installed locally) | Typical coverage |
 |---|---|
 | Noto Sans SC/TC/JP/KR, Noto Sans CJK, Source Han Sans, LXGW WenKai, Sarasa Gothic, WenQuanYi | CJK |
+| Installed Hiragino Sans GB, STHeiti, PingFang, Microsoft YaHei, SimHei, SimSun | Platform CJK fallback, subject to local licensing |
 | Noto Serif CJK, Source Han Serif, Noto Serif | Serif/CJK |
 | Noto Naskh Arabic, Noto Sans Devanagari | Other scripts; complex-script shaping **not** guaranteed by this previewer |
 | Inter, Roboto, Open Sans, Source Sans 3, IBM Plex Sans, DejaVu Sans, Liberation Sans | Latin and general-purpose |
