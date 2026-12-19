@@ -118,8 +118,11 @@ groups. Fractional axis-aligned previews use pixel snapping. See
 For long editing sessions, call `doc.RecompactIfNeeded(ctx, 4096)` at an
 idle point. The budget counts materialized entries. After the first
 conversion to 128-row pages, sparse updates copy only touched pages.
-Structural edits rebuild the index. Modified FIG records still require
-memory until the document is saved, reopened and released.
+Structural edits rebuild the index. After extensive edits to a file-backed
+document, call `doc.RepackSource(ctx)` when idle to release obsolete
+wire bytes. It needs temporary space for a second copy of live records.
+Snapshots retain their original storage until released. See the
+[measurements and limits](docs/performance/v030.md).
 
 ## Converter and prepared bundles
 
@@ -338,7 +341,9 @@ See [measured scope and results](docs/performance/compact-model-and-patches.md).
 Compact editor hosts can call `RecompactIfNeeded` at a safe idle boundary
 to release materialized summaries. `gofig pack --indexed-archive` writes
 the opt-in V3 range-indexed archive. `Document.NewLayoutSession` reuses
-proven local layout islands; `render.NewPixelDeltaSession` emits exact
+proven local layout islands. `raster.NewTileSession` supports bounded
+blur, drop shadow and erase groups with padded tile rendering.
+`render.NewPixelDeltaSession` emits exact
 changed pixels for complex frames after full rasterization. All retain
 conservative fallbacks. See [performance and scope](docs/performance/long-session-and-incremental.md).
 

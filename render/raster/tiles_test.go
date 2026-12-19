@@ -346,3 +346,30 @@ func TestEffectTileParity(t *testing.T) {
 	group.Effect.Sigma = 32
 	check(true)
 }
+
+func BenchmarkMovingBlur(b *testing.B) {
+	for _, mode := range []string{"full", "tiles"} {
+		b.Run(mode, func(b *testing.B) {
+			r := &Renderer{}
+			s, _ := NewTileSession(r, 128)
+			group := shape(render.BeginEffectGroup, 0, 0, 0, 0, 0)
+			group.Effect = &render.Effect{Mode: render.EffectBlur, Sigma: 5}
+			f := render.Frame{Width: 1280, Height: 720, BackgroundARGB: 0xffeeeeee, Draws: []render.Draw{
+				group, shape(render.Rectangle, 242, 246, 48, 40, 0xff0088aa), {Op: render.EndGroup}}}
+			if _, e := s.Render(b.Context(), f); e != nil {
+				b.Fatal(e)
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				f.Draws[1].Transform[2] = 490 - f.Draws[1].Transform[2]
+				if mode == "full" {
+					if _, e := r.PNG(b.Context(), f); e != nil {
+						b.Fatal(e)
+					}
+				} else if u, e := s.Render(b.Context(), f); e != nil || u.Full || len(u.Tiles) == 0 {
+					b.Fatal(e, u.Full, len(u.Tiles))
+				}
+			}
+		})
+	}
+}
