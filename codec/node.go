@@ -263,6 +263,9 @@ func readID(ctx context.Context, field *kiwi.Field, raw []byte) (ID, error) {
 }
 
 func readGUID(ctx context.Context, def *kiwi.Definition, raw []byte) (ID, error) {
+	if a, b, ok, err := def.ReadUintPair(ctx, raw, "sessionID", "localID"); ok {
+		return ID{Session: a, Local: b}, err
+	}
 	var id ID
 	err := def.Visit(ctx, raw, func(field *kiwi.Field, raw []byte) error {
 		var err error
@@ -278,6 +281,11 @@ func readGUID(ctx context.Context, def *kiwi.Definition, raw []byte) (ID, error)
 }
 
 func readSize(ctx context.Context, node *Node, field *kiwi.Field, raw []byte) error {
+	var xy [2]float32
+	if ok, err := field.RecordDefinition().ReadFloatTuple(ctx, raw, []string{"x", "y"}, xy[:]); ok {
+		node.Width, node.Height = xy[0], xy[1]
+		return err
+	}
 	return visitRecord(ctx, field, raw, func(field *kiwi.Field, raw []byte) error {
 		var err error
 		switch field.Name {
@@ -299,6 +307,9 @@ func readTransform(ctx context.Context, node *Node, field *kiwi.Field, raw []byt
 func readMatrix(ctx context.Context, field *kiwi.Field, raw []byte) ([6]float32, error) {
 	fieldOrder := [...]string{"m00", "m01", "m02", "m10", "m11", "m12"}
 	result := [6]float32{1, 0, 0, 0, 1, 0}
+	if ok, err := field.RecordDefinition().ReadFloatTuple(ctx, raw, fieldOrder[:], result[:]); ok {
+		return result, err
+	}
 	err := visitRecord(ctx, field, raw, func(field *kiwi.Field, raw []byte) error {
 		for i, name := range fieldOrder {
 			if field.Name == name {

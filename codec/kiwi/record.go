@@ -122,7 +122,11 @@ func (r *cursor) scanRecords(def *Definition, count uint32,
 			fields = fields[:0]
 			start := r.offset
 			for {
-				id, err := r.uint32()
+				id, ok := r.shortTag()
+				var err error
+				if !ok {
+					id, err = r.checkedUint32()
+				}
 				if err != nil {
 					return err
 				}
@@ -330,7 +334,11 @@ func (r *cursor) skipRecord(def *Definition, depth int) error {
 		return nil
 	}
 	for {
-		id, err := r.uint32()
+		id, ok := r.shortTag()
+		var err error
+		if !ok {
+			id, err = r.checkedUint32()
+		}
 		if id == 0 || err != nil {
 			return err
 		}

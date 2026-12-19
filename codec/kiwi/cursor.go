@@ -77,13 +77,19 @@ func (r *cursor) byte() (byte, error) {
 
 // Most wire tags fit in one byte. Stay within the published prefix and
 // leave the first read of each cancellation interval to the checked reader.
-func (r *cursor) uint32() (uint32, error) {
+func (r *cursor) shortTag() (uint32, bool) {
 	if r.reads&1023 != 0 && r.offset < len(r.data) {
 		if v := r.data[r.offset]; v < 128 {
 			r.reads++
 			r.offset++
-			return uint32(v), nil
+			return uint32(v), true
 		}
+	}
+	return 0, false
+}
+func (r *cursor) uint32() (uint32, error) {
+	if id, ok := r.shortTag(); ok {
+		return id, nil
 	}
 	return r.checkedUint32()
 }
